@@ -266,15 +266,23 @@ bool homingWaitMotion(Axis* a) {
   return !homingAbort;
 }
 
+// What the last homingMoveUntil() did, for the latch log line: motor steps made and milliseconds taken (homingLogLatch).
+static long homingMoveSteps = 0;
+static unsigned long homingMoveMs = 0;
+
 // Moves the axis in direction dir at vel mm/s until its switch is active (wantActive) or released,
 // at most maxMm. True when the switch was reached; homingHitPos is the position there.
 bool homingMoveUntil(Axis* a, int dir, float vel, bool wantActive, float maxMm) {
   float spm = axisStepsPerMm(a);
   homingHit = false;
+  homingMoveSteps = 0;
+  homingMoveMs = 0;
   if (switchActive(a) == wantActive) {
     homingHitPos = a->pos;
     return true;
   }
+  const unsigned long moveStartMs = millis();
+  const long moveStartMotorPos = a->motorPos;
   a->speedMax = max(1L, lround(fabs(vel) * spm));
   long steps = lround(maxMm * spm);
   // The search is given in pieces of half the axis's longest move: the H4 stops everything (emergency stop "Requested
@@ -301,8 +309,25 @@ bool homingMoveUntil(Axis* a, int dir, float vel, bool wantActive, float maxMm) 
   homingWatchAxis = NULL;
   if (!homingHit) stepToFinal(a, a->pos); // stop
   homingWaitMotion(a);
+  homingMoveMs = millis() - moveStartMs;
+  homingMoveSteps = labs(a->motorPos - moveStartMotorPos);
   vTaskDelay(50 / portTICK_PERIOD_MS); // let the carriage settle before the next move
   return homingHit && !homingAbort;
+}
+
+// Firmware 1.59: one line in the lasting log (/events) for the slow latch move of every Home All, to find out why the
+// X latch (HOME_X_LATCH_VEL 0.5 mm/s) sometimes weakens or stops. It tells apart: the axis did not step at all (steps 0),
+// stepped but slower than set (the loop() that makes the steps was late: "got" below "set", a large loop gap), or
+// stepped at the set speed (the step signals were right: look at the driver, the motor or the switch).
+// "loop gap" is the longest gap of loop() since the last program start, in ms (the same as /status diag.loopGapMs).
+void homingLogLatch(Axis* a, float latch, bool ok) {
+  float spm = axisStepsPerMm(a);
+  float got = (homingMoveMs > 0 && spm > 0) ? homingMoveSteps / spm / (homingMoveMs / 1000.0f) : 0;
+  char text[112];
+  snprintf(text, sizeof(text), "Home %c latch %s: set %.2f got %.2f mm/s, %ld steps %lu ms, loop gap %lu ms",
+      a->name, ok ? "ok" : (homingAbort ? "stopped" : "NOT found"), fabsf(latch), got, homingMoveSteps, homingMoveMs,
+      (unsigned long)(loopGapMaxUs / 1000));
+  cncLog(text);
 }
 
 const char* homingFailText = NULL;  // why homeAxis() failed, for the message
@@ -331,8 +356,13 @@ bool homeAxis(Axis* a, float search, float latch, float finalVel, float offset, 
   if (ok) {
     if (latch * search < 0) {
       ok = homingMoveUntil(a, -dir, latch, false, backOffMm);
+      homingLogLatch(a, latch, ok);
     } else {
-      ok = homingMoveUntil(a, -dir, search, false, backOffMm) && homingMoveUntil(a, dir, latch, true, backOffMm + 5);
+      ok = homingMoveUntil(a, -dir, search, false, backOffMm);
+      if (ok) {
+        ok = homingMoveUntil(a, dir, latch, true, backOffMm + 5);
+        homingLogLatch(a, latch, ok);
+      }
     }
   }
   if (ok) {
