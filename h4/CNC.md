@@ -469,7 +469,10 @@ OFF or STOP stops homing. After an emergency stop by cutting the drivers' power,
   so. (Do not switch the H4 off in the first 20 s after an update: that also counts as a failed start.)
 - **Lasting log** (page: *Messages*, *Lasting log*; or `/events`): every start with its cause, restarts in a row,
   faults, alarms, Home All, programs started, written to the flash only while nothing moves (24 KB, then the older
-  half is kept as `events.old.log`).
+  half is kept as `events.old.log`). Since firmware 1.59 every Home All also writes one line for the slow latch move
+  of each axis, e.g. `Home X latch ok: set 0.50 got 0.47 mm/s, 600 steps 1270 ms, loop gap 45 ms`: the speed set,
+  the speed the steps really had, and the longest gap of loop() (it makes these steps). `got` far below `set` with a
+  large loop gap: loop() was late; `got` equal to `set` while the axis did not move: look at the driver, motor or switch.
 - The ESP32's own watchdogs stay as they are: a core 0 task that blocks for 5 s, or interrupts blocked for 300 ms,
   restart the H4 (and then the points above apply).
 
