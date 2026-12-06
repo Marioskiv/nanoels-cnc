@@ -74,6 +74,7 @@ void stepperEnable(Axis* a, bool v) { a->enabled = v; }
 uint64_t nowUs = 0;
 unsigned long micros() { return (unsigned long)nowUs; }
 unsigned long millis() { return (unsigned long)(nowUs / 1000); }
+volatile uint32_t loopGapMaxUs = 0;  // h4.ino: the longest gap of loop(); homing.ino logs it with the latch
 struct Switch {           // a switch pressed when the axis is beyond `at` (in pos steps) in direction `dir`
   long at; int dir;
   bool nc;                // normally closed (pressed = open = high)
