@@ -277,6 +277,64 @@ def run_checks():
     lathe_jog_checks()
     lathe_zero_checks()
     connection_checks()
+    homing_checks()
+
+
+def homing_checks():
+    # firmware 1.60: Home All's moves are planned by taskGcode and stepped by the step interrupt (as a program's), which
+    # stops them at the switch; loop() no longer makes their steps. Switches on A21 / A22 (normally open: low when
+    # pressed) 10 mm from where the axes stand, in the search direction; the author's speeds (X -6 / 0.5 / 10, Z 8 / -2.5)
+    items = json.loads(http(B + "/config")[1])["items"]
+    vals = {i["k"]: i["v"] for i in items}
+    vals.update({"p2Use": False, "hxUse": True, "hxNc": False, "hxSearch": -6, "hxLatch": 0.5, "hxFinal": 10,
+                 "hxOff": -17.322, "hxHome": 0, "lxUse": True, "lxMin": -15.322, "lxMax": 115.678,
+                 "hzUse": True, "hzNc": False, "hzSearch": 8, "hzLatch": -2.5, "hzFinal": 10, "hzOff": 10, "hzHome": 0,
+                 "lzUse": True, "lzMin": -590, "lzMax": 7, "alUse": False})
+    q = "&".join("%s=%s" % (k, (1 if v else 0) if isinstance(v, bool) else v) for k, v in vals.items())
+    code, text = http(B + "/config", "POST", q.encode(), "application/x-www-form-urlencoded")
+    check(code == 200, "home switches set in the machine settings (%d %s)" % (code, text.strip()[:80]))
+    st = wait_back()
+    post("/cmd", **{"do": "gcode"})
+    ctl("/spindle", rpm=500)  # (the restart stopped the simulated spindle; G-code waits for it)
+    time.sleep(0.5)
+    m = sim()["motors"]
+    dx = int(SIGN["X"] * -10 * SPM["X"])
+    dz = int(SIGN["Z"] * 10 * SPM["Z"])
+    ctl("/switch", pin=12, motor="X", op="le" if dx < 0 else "ge", steps=m["X"] + dx, pressed=0)
+    ctl("/switch", pin=13, motor="Z", op="le" if dz < 0 else "ge", steps=m["Z"] + dz, pressed=0)
+    time.sleep(0.3)
+    d0 = status().get("diag", {})
+    code, text = post("/cmd", **{"do": "home"})
+    end = time.time() + 60
+    time.sleep(0.5)
+    st = status()
+    while time.time() < end and st.get("homing"):
+        time.sleep(0.3)
+        st = status()
+    d1 = st.get("diag", {})
+    ev = http(B + "/events")[1]
+    check(code == 200 and st.get("homed", [0, 0])[:2] == [1, 1] and "Home All done" in ev,
+          "Home All with the switches: X and Z homed (%d, homed %s, %s)" % (code, st.get("homed"), st.get("status", "")[:60]))
+    check(abs(st.get("mx", 99)) < 0.002 and abs(st.get("mz", 99)) < 0.002,
+          "and the axes stand at HOME (machine X %s Z %s)" % (st.get("mx"), st.get("mz")))
+    check("Home X latch ok" in ev and "Home Z latch ok" in ev, "the latch log lines say ok (%s)" %
+          " | ".join(l for l in ev.splitlines() if "latch" in l)[-160:])
+    steps = d1.get("steps", 0) - d0.get("steps", 0)
+    pulses = d1.get("movePulses", 0) - d0.get("movePulses", 0)
+    check(steps > 10 * SPM["X"] and pulses == 0, "its steps came from the step interrupt (%d), none from loop() (%d)" % (steps, pulses))
+    # where the switches were found, in machine coordinates: the switch point of X is HOME_OFFSET
+    m2 = sim()["motors"]
+    sx = (m["X"] + dx - m2["X"]) / (SIGN["X"] * SPM["X"])
+    sz = (m["Z"] + dz - m2["Z"]) / (SIGN["Z"] * SPM["Z"])
+    tx = BACKLASH["X"] / SPM["X"] + 0.01
+    tz = BACKLASH["Z"] / SPM["Z"] + 0.01
+    check(abs(sx - (-17.322)) <= tx and abs(sz - 10) <= tz,
+          "the switch points: X %.4f (HOME_OFFSET -17.322 +- %.3f), Z %.4f (10 +- %.3f)" % (sx, tx, sz, tz))
+    # a program may start now, and a G0 X5 goes there (the planner was given the axes' positions after homing)
+    code, text = mdi("G53 G0 X5")
+    wait_idle()
+    st = status()
+    check(code == 200 and abs(st.get("mx", 99) - 5) < 0.002, "after Home All: G53 G0 X5 -> machine X %s (%d %s, %s)" % (st.get("mx"), code, text.strip()[:80], st.get("status", "")[:60]))
 
 
 def lathe_mode_checks():

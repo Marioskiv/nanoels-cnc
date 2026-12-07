@@ -57,6 +57,15 @@ volatile bool homingRequest, homingAbort, homingActive, homeCheckRequest;
 Axis* volatile homingWatchAxis = NULL;
 volatile bool homingWantActive, homingHit;
 volatile long homingHitPos;
+// h4.ino (firmware 1.60): Home All's moves go to taskGcode (homingService), the step interrupt makes their steps
+volatile bool homingIsrStop;
+volatile int homingCmd;
+Axis* volatile homingCmdAxis;
+volatile long homingCmdTarget;
+volatile float homingCmdMmS;
+float axisStepsPerMm(Axis* a);
+struct HomingMove { bool on; Axis* a; long target; double stepsPerS; double acc; } hmove;
+bool cnc_st_busy() { return hmove.on; }
 volatile int cncThreadState = CNC_THREAD_NONE;
 volatile bool beepFlag;
 bool isOn = false;
@@ -137,7 +146,28 @@ void vTaskDelay(int ms) {        // the homing task waits; meanwhile loop() runs
     nowUs += 50;
     // as cncStepTick: the inputs count only while the program's steps run (not after a fault, not after OFF)
     bool programRuns = program && isOn && !isrStopped && !cncFaultStop;
-    if (cncInputsTick((uint32_t)nowUs, programRuns)) isrStopped = true;
+    // taskGcode: homingService (h4.ino) plans a homing move, or stops one and drops the rest
+    if (homingCmd != 0) {
+      if (homingCmd == 2) homingIsrStop = true;
+      hmove.on = false;
+      homingIsrStop = false;
+      if (homingCmd == 1 && !(homingWatchAxis != NULL && homingHit) && homingCmdTarget != homingCmdAxis->pos) {
+        hmove.on = true; hmove.a = homingCmdAxis; hmove.target = homingCmdTarget; hmove.acc = 0;
+        hmove.stepsPerS = homingCmdMmS * axisStepsPerMm(homingCmdAxis);
+      }
+      homingCmd = 0;
+    }
+    // the step interrupt: a homing move's steps at an even rate, then the inputs (it stops at the watched switch)
+    if (hmove.on && !homingIsrStop && !cncFaultStop) {
+      hmove.acc += hmove.stepsPerS * 50e-6;
+      while (hmove.acc >= 1 && hmove.a->pos != hmove.target) {
+        int d = hmove.target > hmove.a->pos ? 1 : -1;
+        hmove.a->pos += d; hmove.a->motorPos += d; hmove.acc -= 1;
+      }
+      if (hmove.a->pos == hmove.target) hmove.on = false;
+    }
+    if (cncFaultStop) hmove.on = false;  // taskGcode drops the planned motion after a fault
+    if (cncInputsTick((uint32_t)nowUs, programRuns || hmove.on) && !hmove.on) isrStopped = true;
     bool programStopped = program && (isrStopped || !isOn);
     if (!cncFaultStop && !programStopped) { stepAxis(&x, stepAcc[0], 50e-6); stepAxis(&z, stepAcc[1], 50e-6); }
     // h4.ino's main loop: an axis asked to go further than its longest move at once stops everything (until 1.38
@@ -189,6 +219,7 @@ static void machine(bool xnc = false, bool znc = false) {
   HOME_Z_FIRST = true; HOME_REQUIRED = true; ALARM_USE = true; ALARM_WHEN_LOW = true;
   inHomeX = inHomeZ = inAlarm = cncHomeOverride = cncFaultStop = cncStopRequest = false;
   homingRequest = homingAbort = homingActive = false; homingWatchAxis = NULL; homingHit = false;
+  homingIsrStop = false; homingCmd = 0; hmove.on = false;
   cncFaultText = ""; cncStatusText = ""; cncFaultCount = 0; isOn = false; busy = false; alarmActive = false;
   logLines.clear(); onTick = nullptr;
   // the switches: X at 30 mm towards X- from where the axis stands, Z at 40 mm towards Z+
@@ -499,7 +530,7 @@ int main() {
     homeCheckRun();
     check(!strcmp(cncStatusText, "Home check: Home All first"), "home check before Home All: refused");
     homingRun();
-    stepToFinal(&x, x.pos + 20 * 1200); stepToFinal(&z, z.pos - 30 * 400); homingWaitMotion(&x); homingWaitMotion(&z);
+    stepToFinal(&x, x.pos + 20 * 1200); stepToFinal(&z, z.pos - 30 * 400); while (x.pendingPos != 0 || z.pendingPos != 0) vTaskDelay(1);
     long xp = x.pos, zp = z.pos;
     homeCheckRun();
     snprintf(buf, sizeof(buf), "nothing moved: OK for both, back where they were (%s)", cncStatusText);
@@ -514,14 +545,14 @@ int main() {
     check(cncStartRefusal() != NULL && !strcmp(cncStartRefusal(), "Home All first"), "after a failed home check: Home All first");
     // Z slipped 3 mm the other way: its switch is met before the 2 mm mark
     homingRun();
-    stepToFinal(&z, z.pos - 30 * 400); homingWaitMotion(&z);
+    stepToFinal(&z, z.pos - 30 * 400); while (z.pendingPos != 0) vTaskDelay(1);
     swZ.at -= 3 * 400;
     homeCheckRun();
     snprintf(buf, sizeof(buf), "Z slipped 3 mm: switch found early, Z not homed, no limit fault (%s)", cncStatusText);
     check(!z.homed && strstr(cncStatusText, "more than 2 mm early") && cncFaultCount == 0, buf);
     // a switch that no longer answers: not found, not homed, the axis back where it was
     homingRun();
-    stepToFinal(&x, x.pos + 20 * 1200); homingWaitMotion(&x);
+    stepToFinal(&x, x.pos + 20 * 1200); while (x.pendingPos != 0) vTaskDelay(1);
     xp = x.pos;
     swX.disconnected = true;
     homeCheckRun();
@@ -530,7 +561,7 @@ int main() {
     swX.disconnected = false;
     // within the tolerance: 0.02 mm is OK
     homingRun();
-    stepToFinal(&x, x.pos + 20 * 1200); homingWaitMotion(&x);
+    stepToFinal(&x, x.pos + 20 * 1200); while (x.pendingPos != 0) vTaskDelay(1);
     swX.at -= 24;
     homeCheckRun();
     snprintf(buf, sizeof(buf), "X 0.02 mm off: within 0.05 mm, OK, still homed (%s)", cncStatusText);
@@ -646,6 +677,41 @@ int main() {
     snprintf(buf, sizeof(buf), "and the X soft limits in GCODE's machine coordinates: %.3f .. %.3f", -mm(x, hi + x.machineOffset), -mm(x, lo + x.machineOffset));
     check(fabsf(-mm(x, hi + x.machineOffset) - LIMIT_X_MIN) < 0.002f && fabsf(-mm(x, lo + x.machineOffset) - LIMIT_X_MAX) < 0.002f, buf);
     gcRevX = gcRevZ = false;
+  }
+  // 16. (firmware 1.60) loop() stalls for 45 ms of every 100 ms during Home All (as measured on the H4 with a weak WiFi:
+  //     /status loopGapMs 45). The homing moves are planned by taskGcode and stepped by the step interrupt, which also
+  //     stops them at the switch: every Home All homes, no fault, every latch finds the switch (the log line), the
+  //     switch point stays within the bounce tolerance. (Until 1.59 loop() made these steps.)
+  {
+    char buf[220];
+    int bad = 0, slow = 0, lines = 0;
+    double minX = 1e9, maxX = -1e9;
+    machine();
+    uint32_t f0 = cncFaultCount;
+    for (int k = 0; k < 20; k++) {
+      x.pos = x.motorPos = swX.at + 1200 * (10 + 3 * k);
+      z.pos = z.motorPos = swZ.at - 400 * (10 + 5 * k);
+      vTaskDelay(5);
+      logLines.clear();
+      onTick = [&]() { loopAlive = (nowUs / 1000) % 100 >= 45; };
+      homingRun();
+      onTick = nullptr;
+      loopAlive = true;
+      vTaskDelay(5);
+      if (!x.homed || !z.homed) { bad++; continue; }
+      double sx = mm(x, swX.at + x.machineOffset);
+      minX = std::min(minX, sx); maxX = std::max(maxX, sx);
+      for (auto& l : logLines) {
+        if (l.rfind("Home X latch", 0) == 0) { lines++; if (l.rfind("Home X latch ok", 0) != 0) slow++; }
+      }
+    }
+    snprintf(buf, sizeof(buf), "loop() stalled 45 ms of every 100 ms: 20 Home All all homed (%d failed), no fault (%u)", bad,
+             (unsigned)(cncFaultCount - f0));
+    check(bad == 0 && cncFaultCount == f0, buf);
+    snprintf(buf, sizeof(buf), "and every X latch found the switch (%d of %d log lines not ok)", slow, lines);
+    check(lines == 20 && slow == 0, buf);
+    snprintf(buf, sizeof(buf), "and the X switch point within %.4f mm", maxX - minX);
+    check(maxX - minX <= 0.0018 + 2.0 / 1200, buf);
   }
   printf("homing: %d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
