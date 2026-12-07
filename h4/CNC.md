@@ -456,6 +456,10 @@ safer still, as a broken wire then reads as pressed), leaving it slowly (latch),
 A1 (C) takes machine 0 where it stands. Soft limits (`MIN_LIMIT` / `MAX_LIMIT`, machine coordinates) then
 hold for programs and for jogging. With *Programs start only after Home All* a program does not start before.
 OFF or STOP stops homing. After an emergency stop by cutting the drivers' power, home again.
+Since firmware 1.60 Home All moves like a program, as grblHAL and FluidNC home: every move is planned with the axis's
+acceleration and its steps come from the step interrupt, which also stops the move the moment the switch (debounced,
+0.5 ms) is pressed or released; 250 ms pause between the moves. Until 1.59 loop() made these steps, and its pauses
+(tens of ms with a weak WiFi) made the slow latch move uneven.
 
 ## Restarts, firmware updates and the lasting log (safety.ino)
 
@@ -471,8 +475,9 @@ OFF or STOP stops homing. After an emergency stop by cutting the drivers' power,
   faults, alarms, Home All, programs started, written to the flash only while nothing moves (24 KB, then the older
   half is kept as `events.old.log`). Since firmware 1.59 every Home All also writes one line for the slow latch move
   of each axis, e.g. `Home X latch ok: set 0.50 got 0.47 mm/s, 600 steps 1270 ms, loop gap 45 ms`: the speed set,
-  the speed the steps really had, and the longest gap of loop() (it makes these steps). `got` far below `set` with a
-  large loop gap: loop() was late; `got` equal to `set` while the axis did not move: look at the driver, motor or switch.
+  the speed the steps really had, and the longest gap of loop(). Since 1.60 the step interrupt makes these steps, so a
+  loop gap no longer slows them (`got` is a little below `set` on a short latch: acceleration and timing); `got` equal
+  to `set` while the axis did not move: look at the driver, motor or switch.
 - The ESP32's own watchdogs stay as they are: a core 0 task that blocks for 5 s, or interrupts blocked for 300 ms,
   restart the H4 (and then the points above apply).
 

@@ -181,7 +181,7 @@ const bool WIFI_ENABLED = true; // web page on the controller: G-code files, sta
 #define SOFTWARE_VERSION 12
 // Version of this CNC fork's firmware: the app compares it with the newest "firmware-v..." release on GitHub.
 // Raise it with every firmware change that is released.
-#define FW_VERSION "1.59"
+#define FW_VERSION "1.60"
 
 // To be changed whenever a different PCB / encoder / stepper / ... design is used.
 #define HARDWARE_VERSION 4
@@ -817,9 +817,17 @@ const char* wifiDisplayLine() {
 }
 const char* volatile cncFaultText = "";
 volatile bool homingRequest = false, homingAbort = false, homingActive = false, homeCheckRequest = false;
-Axis* volatile homingWatchAxis = NULL; // loop() stops this axis when its switch reaches homingWantActive
+Axis* volatile homingWatchAxis = NULL; // the step interrupt stops when this axis's switch reaches homingWantActive
 volatile bool homingWantActive = false, homingHit = false;
 volatile long homingHitPos = 0;
+// Home All's moves (firmware 1.60): planned in taskGcode (homingService) and stepped by the step interrupt, as a
+// program's moves, instead of by loop(). homingCmd 1: plan homingCmdAxis to homingCmdTarget (H4 position) at
+// homingCmdMmS; 2: stop where it is and drop the rest. taskGcode sets it back to 0 when done.
+volatile bool homingIsrStop = false;   // the watched switch stopped the steps (step interrupt), until homingService
+volatile int homingCmd = 0;
+Axis* volatile homingCmdAxis = NULL;
+volatile long homingCmdTarget = 0;
+volatile float homingCmdMmS = 0;
 // G32 / G33 threading move, run by loop() like the other spindle-synchronised modes.
 #define CNC_THREAD_NONE 0
 #define CNC_THREAD_PHASE 1 // waiting until the spindle reaches the thread start
@@ -1882,7 +1890,7 @@ static uint64_t IRAM_ATTR cncStepTick(uint64_t countValue, uint64_t alarmValue) 
   uint32_t late = (uint32_t)(countValue - alarmValue);
   if (late > cncDiagLateMaxTicks) cncDiagLateMaxTicks = late;
   if (late > CNC_TIMER_HZ / 100000) cncDiagLateCount = cncDiagLateCount + 1;  // over 10 us
-  bool run = cncStepsEnabled && !cncFaultStop;
+  bool run = cncStepsEnabled && !cncFaultStop && !homingIsrStop;
 
   // 1. Put out the pending step.
   uint32_t stepMask = 0;
@@ -2677,6 +2685,36 @@ void cncNoteStoppedLine() {
   cncLog(t);
 }
 
+// Home All's moves (homing.ino, firmware 1.60), in taskGcode: planned as a program's moves, so that the step
+// interrupt makes their steps at an even rate whatever loop() does (as grblHAL and FluidNC home: before, loop() made
+// them, and its pauses of up to tens of ms gave an uneven, weak slow latch move). The interrupt stops them itself when
+// the watched switch changes (homing.ino cncInputsTick, homingIsrStop); here the planner then takes the positions
+// from the axes and drops the rest of the move.
+void homingService() {
+  int cmd = homingCmd;
+  if (cmd == 0) return;
+  if (cmd == 2) homingIsrStop = true;  // a move still running stops where it is
+  cncSyncFromAxes(true);               // the planner from the axes (every step given is counted): the rest dropped
+  homingIsrStop = false;
+  Axis* a = homingCmdAxis;
+  if (cmd == 1 && a != NULL && !(homingWatchAxis != NULL && homingHit)) {  // (a watched switch reached already: no move)
+    int i = a == &x ? CNC_X : (a == &z ? CNC_Z : CNC_C);
+    const int32_t* p = cnc_plan_position();
+    int32_t t[CNC_N_AXIS];
+    for (int k = 0; k < CNC_N_AXIS; k++) t[k] = p[k];
+    t[i] = cncToGcode(a, homingCmdTarget);
+    int32_t d = t[i] - p[i];
+    int32_t b = a->backlashSteps;
+    if (d != 0 && b > 0) {  // its backlash first, as a program's move (cnc_gcode.cpp)
+      int32_t slack = cncSlackGcode(a);
+      if (d < 0 && slack < b) cnc_plan_buffer_backlash(i, b - slack, true, 0);
+      if (d > 0 && slack > 0) cnc_plan_buffer_backlash(i, slack, false, 0);
+    }
+    cnc_plan_buffer_line(t, homingCmdMmS * 60, 0, 0);
+  }
+  homingCmd = 0;
+}
+
 void cncService() {
   if (cncFeedOverrideWanted != cnc_feed_override() || cncRapidOverrideWanted != cnc_rapid_override()) {
     cnc_set_overrides(cncFeedOverrideWanted, cncRapidOverrideWanted);  // re-plans what is queued at once
@@ -2986,6 +3024,7 @@ void taskGcode(void *param) {
       cncRunPreflight();
       continue;
     }
+    homingService();                 // a move of Home All (before cncService)
     if (webJogService()) continue;   // a jog piece from the web page's gamepad (grbl.ino)
     bool gotChar = false;
     if (mode != MODE_GCODE) {

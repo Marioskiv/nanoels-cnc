@@ -8,9 +8,9 @@
 // then A1 (C) takes machine 0 where it stands (as HOME_SEARCH_VEL = 0 in LinuxCNC).
 //
 // Inputs on terminal A2: A21 home switch X, A22 home switch Z, A23 driver alarms and the E-stop contact (see CNC.md).
-// loop() reads them on every pass (cncInputsLoop), so a switch stops the axis within a fraction of a
-// millisecond; the step interrupt reads them too (cncInputsTick, firmware 1.21) and stops the program's steps
-// itself. A home switch that is hit outside homing, or a driver alarm, stops all motion at once
+// loop() reads them on every pass (cncInputsLoop); the step interrupt reads them too (cncInputsTick, firmware 1.21)
+// and stops the program's steps itself. Home All's moves are stepped by the step interrupt too (firmware 1.60), which
+// stops them at the switch. A home switch that is hit outside homing, or a driver alarm, stops all motion at once
 // (no deceleration, as a limit in LinuxCNC); the positions stay exact because every step given is counted.
 //
 // With all of it switched off (the defaults) nothing here acts and the H4 behaves as the original.
@@ -178,6 +178,20 @@ bool IRAM_ATTR cncInputsTick(uint32_t nowUs, bool stepping) {
       isrRaw[i] = act[i];
       isrRawSinceUs[i] = nowUs;
     }
+  }
+  // Home All (firmware 1.60): the watched switch has reached the wanted state (pressed, or released on the latch move)
+  // and stayed so for the debounce time: the steps stop now, and the position here is the switch point. Both edges
+  // count only after the debounce, so contact bounce and noise shorter than it are not taken for the switch.
+  Axis* w = homingWatchAxis;
+  if (w != NULL && !homingHit) {
+    int i = w == &x ? 0 : 1;
+    if (act[i] == homingWantActive && nowUs - isrRawSinceUs[i] >= INPUT_DEBOUNCE_US) {
+      homingHitPos = w->pos;
+      homingHit = true;
+      homingIsrStop = true;
+    }
+  }
+  for (int i = 0; i < 3; i++) {
     if (!act[i]) {
       isrStable[i] = false;
     } else if (!isrStable[i] && nowUs - isrRawSinceUs[i] >= 500) {  // the debounce of loop(): INPUT_DEBOUNCE_US
@@ -190,7 +204,7 @@ bool IRAM_ATTR cncInputsTick(uint32_t nowUs, bool stepping) {
     cncIsrFault = fault;
     return true;
   }
-  return false;
+  return homingIsrStop;
 }
 
 // Called on every pass of loop(), holding motionMutex.
@@ -234,18 +248,16 @@ void cncInputsLoop() {
     cncIsrFault = 0; // cncFaultStop (set by cncFault) keeps the steps stopped until taskGcode has reset the planner
   }
   bool recentX = isrReported[0], recentZ = isrReported[1], recentA = isrReported[2];
+  // During Home All (firmware 1.60) the step interrupt makes the axes' steps and watches the switches itself (a limit
+  // outside the watched move stops it: cncInputsTick). Here loop() sees a switch a little later than the interrupt
+  // (its own debounce): it would take the switch the homing move has just stopped at for a limit.
   Axis* watch = homingWatchAxis;
-  if (watch != NULL && !homingHit && switchActive(watch) == homingWantActive) {
-    stopAxisNow(watch);
-    homingHitPos = watch->pos;
-    homingHit = true;
-  }
   // (an input the step interrupt has just stopped for is not a second fault)
   if (inAlarm && !prevAlarm && !recentA) {
     cncFault("Driver alarm or E-stop", true); // a driver that stopped (or lost its power) has lost its position
-  } else if (inHomeX && !prevHomeX && HOME_X_IS_LIMIT && watch != &x && !recentX) {
+  } else if (inHomeX && !prevHomeX && HOME_X_IS_LIMIT && watch != &x && !recentX && !homingActive) {
     cncFault("Limit X", LIMIT_UNHOMES);
-  } else if (inHomeZ && !prevHomeZ && HOME_Z_IS_LIMIT && watch != &z && !recentZ) {
+  } else if (inHomeZ && !prevHomeZ && HOME_Z_IS_LIMIT && watch != &z && !recentZ && !homingActive) {
     cncFault("Limit Z", LIMIT_UNHOMES);
   }
   if (prevHomeX && !inHomeX) isrReported[0] = false;
@@ -258,12 +270,49 @@ void cncInputsLoop() {
 
 // ------------------------------------------------------------------ Home All (own task, started from the page)
 
-bool homingWaitMotion(Axis* a) {
-  while (a->pendingPos != 0) {
-    if (homingAbort || emergencyStop != ESTOP_NONE) return false;
+// The moves of Home All (firmware 1.60): planned by taskGcode (h4.ino homingService) and stepped by the step
+// interrupt with the axis's acceleration, as a program's moves and as grblHAL and FluidNC home. Until 1.59 loop()
+// made these steps (moveAxis), and its pauses (tens of ms with WiFi) made the slow latch move uneven and weak.
+#define HOMING_SETTLE_MS 250  // between the moves, as FluidNC's settle_ms: the carriage and the switch come to rest
+
+static bool homingWaitCmd() {  // until taskGcode has taken the request
+  while (homingCmd != 0) {
+    if (emergencyStop != ESTOP_NONE) return false;
     vTaskDelay(1);
   }
-  return !homingAbort;
+  return true;
+}
+
+// Starts a move of axis a to target (its pos steps) at mmPerS. False when it may not move (fault, alarm).
+static bool homingMoveStart(Axis* a, long target, float mmPerS) {
+  if (motionBlocked()) return false;
+  homingCmdAxis = a;
+  homingCmdTarget = target;
+  homingCmdMmS = mmPerS;
+  homingCmd = 1;
+  return homingWaitCmd();
+}
+
+static bool homingMoveBusy() {
+  return homingCmd != 0 || (!homingIsrStop && cnc_st_busy());
+}
+
+// Stops a move still running where it is (at once, as a switch does) and drops the rest; the planner takes the
+// positions from the axes.
+static void homingMoveEnd() {
+  homingCmd = 2;
+  homingWaitCmd();
+}
+
+// A move without a switch to watch (to HOME, back to where a Home check started). False when stopped.
+static bool homingMoveTo(Axis* a, long target, float mmPerS) {
+  bool ok = homingMoveStart(a, target, mmPerS);
+  while (ok && homingMoveBusy()) {
+    if (homingAbort || emergencyStop != ESTOP_NONE) ok = false;
+    else vTaskDelay(1);
+  }
+  homingMoveEnd();
+  return ok && !homingAbort;
 }
 
 // What the last homingMoveUntil() did, for the latch log line: motor steps made and milliseconds taken (homingLogLatch).
@@ -283,35 +332,18 @@ bool homingMoveUntil(Axis* a, int dir, float vel, bool wantActive, float maxMm) 
   }
   const unsigned long moveStartMs = millis();
   const long moveStartMotorPos = a->motorPos;
-  a->speedMax = max(1L, lround(fabs(vel) * spm));
-  long steps = lround(maxMm * spm);
-  // The search is given in pieces of half the axis's longest move: the H4 stops everything (emergency stop "Requested
-  // position outside machine") when an axis is asked to go further than MAX_TRAVEL_MM at once, and the search is
-  // longer (soft limits' span + 10 mm, or 1.2 x MAX_TRAVEL_MM + 20 mm). Until 1.38 it was one move, so Home All ended
-  // in that emergency stop at once (found with test/h4sim). The target moves on ahead of the axis: no stop between.
-  long piece = max(1L, a->estopSteps / 2);
-  long end = a->pos + dir * steps;
-  long target = dir > 0 ? min(end, a->pos + piece) : max(end, a->pos - piece);
-  if (!stepToFinal(a, target)) return false;
   homingWantActive = wantActive;
-  homingWatchAxis = a;
-  while (!homingHit) {
+  homingWatchAxis = a;  // the step interrupt stops the move there (cncInputsTick)
+  bool started = homingMoveStart(a, a->pos + dir * lround(maxMm * spm), fabsf(vel));
+  while (started && !homingHit && homingMoveBusy()) {
     if (homingAbort || emergencyStop != ESTOP_NONE) break;
-    if (target != end && (a->pendingPos == 0 || labs(target - a->pos) < piece / 2)) {
-      target = dir > 0 ? min(end, a->pos + piece) : max(end, a->pos - piece);
-      if (!stepToFinal(a, target)) break;
-    } else if (a->pendingPos == 0) {
-      vTaskDelay(20); // the last step may be in loop() right now
-      break;
-    }
     vTaskDelay(1);
   }
   homingWatchAxis = NULL;
-  if (!homingHit) stepToFinal(a, a->pos); // stop
-  homingWaitMotion(a);
+  homingMoveEnd();  // the rest of the move (none after the switch, or a stop) dropped
   homingMoveMs = millis() - moveStartMs;
   homingMoveSteps = labs(a->motorPos - moveStartMotorPos);
-  vTaskDelay(50 / portTICK_PERIOD_MS); // let the carriage settle before the next move
+  vTaskDelay(HOMING_SETTLE_MS / portTICK_PERIOD_MS);
   return homingHit && !homingAbort;
 }
 
@@ -368,10 +400,8 @@ bool homeAxis(Axis* a, float search, float latch, float finalVel, float offset, 
   if (ok) {
     a->machineOffset = lround(offset * spm) - homingHitPos;
     a->homed = true;
-    a->speedMax = finalVel > 0 ? lround(finalVel * spm) : a->speedManualMove;
-    ok = stepToFinal(a, lround(home * spm) - a->machineOffset) && homingWaitMotion(a);
+    ok = homingMoveTo(a, lround(home * spm) - a->machineOffset, finalVel > 0 ? finalVel : a->speedManualMove / spm);
   }
-  a->speedMax = LONG_MAX;
   a->movingManually = false;
   stepperEnable(a, false);
   return ok;
@@ -477,8 +507,7 @@ bool homeCheckAxis(Axis* a, float* deltaMm) {
       ok = false;
     }
   } else {
-    a->speedMax = max(1L, lround(fabs(search) * spm));
-    ok = stepToFinal(a, before) && homingWaitMotion(a);
+    ok = homingMoveTo(a, before, fabsf(search));
   }
   if (ok) {
     if (latch * search < 0) {
@@ -490,10 +519,8 @@ bool homeCheckAxis(Axis* a, float* deltaMm) {
     else if (!homingAbort && !homeCheckFailText) homeCheckFailText = "the switch was not found within 4 mm after its point: Home All again";
   }
   if (!homingAbort) {  // back to where the axis was
-    a->speedMax = max(1L, lround(fabs(search) * spm));
-    if (!(stepToFinal(a, start) && homingWaitMotion(a)) && ok) ok = false;
+    if (!homingMoveTo(a, start, fabsf(search)) && ok) ok = false;
   }
-  a->speedMax = LONG_MAX;
   a->movingManually = false;
   stepperEnable(a, false);
   return ok;
