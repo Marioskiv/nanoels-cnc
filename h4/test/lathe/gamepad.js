@@ -35,11 +35,38 @@ const { chromium } = require('playwright');
  await press(9,true);await press(9,false);ok(/do=stop/.test(await reqs()),'Options: STOP');
  // sticks: nothing moves without the safety button; with it, the left stick moves Z
  await p.evaluate(()=>{FP.axes=[1,0,0,0]});await p.waitForTimeout(250);ok(!/\/jog\?x=0\.0&z=[1-9]/.test(await reqs()),'stick without safety: no move');
- await press(4,true);await p.waitForTimeout(250);r=await reqs();ok(/\/jog\?x=0\.0&z=400\.0/.test(r),'stick with safety: Z moves '+r.slice(0,120));
+ await press(4,true);await p.waitForTimeout(250);r=await reqs();
+ // app 1.80: the speed follows the stick gently (Smoothing 50 % = 0.3 s): it starts low and reaches 400 within ~1.5 s
+ {const z=[...r.matchAll(/\/jog\?x=0\.0&z=([\d.]+)/g)].map(m=>+m[1]);ok(z.length>0&&z[0]>0&&z[0]<300&&z.every((v,i)=>i==0||v>=z[i-1]),'stick with safety: Z speeds up gently '+z)}
+ await p.waitForTimeout(1500);r=await reqs();ok(/\/jog\?x=0\.0&z=(399\.\d|400\.0)/.test(r),'stick with safety: Z reaches the full speed '+r.slice(-120));
  // the right stick set to Z, the left one to nothing
  await p.evaluate(()=>{$('gpSL').value='';$('gpSL').dispatchEvent(new Event('change'));$('gpSR').value='z';$('gpSR').dispatchEvent(new Event('change'));FP.axes=[1,0,0,1]});
- await p.waitForTimeout(300);r=await reqs();ok(/\/jog\?x=0\.0&z=400\.0/.test(r),'right stick moves Z when set so');
+ await p.waitForTimeout(1800);r=await reqs();ok(/\/jog\?x=0\.0&z=(399\.\d|400\.0)/.test(r),'right stick moves Z when set so');
  await press(4,false);await p.evaluate(()=>{FP.axes=[0,0,0,0]});await p.waitForTimeout(400);ok(/\/jog\?x=0\.0&z=0\.0&c=0\.0/.test(await reqs()),'release: stop sent');
+ // a stick let go (safety still held) stops at once, never smoothed: the next request is speed 0
+ await press(4,true);await p.evaluate(()=>{FP.axes=[0,0,0,1]});await p.waitForTimeout(1200);await reqs();
+ await p.evaluate(()=>{FP.axes=[0,0,0,0]});await p.waitForTimeout(150);r=await reqs();
+ ok(/^\/jog\?x=0\.0&z=0\.0&c=0\.0/.test((r.match(/\/jog\S*/)||[''])[0]),'stick let go: the very next request stops '+r.slice(0,80));
+ // a reversal goes through 0 at once (no smoothed run on in the old direction)
+ await p.evaluate(()=>{FP.axes=[0,0,0,1]});await p.waitForTimeout(1200);await reqs();await p.evaluate(()=>{FP.axes=[0,0,0,-1]});await p.waitForTimeout(150);r=await reqs();
+ ok(/^\/jog\?x=0\.0&z=-/.test((r.match(/\/jog\S*/)||[''])[0]),'reversal: the next request is already the other way '+r.slice(0,80));
+ // Smoothing 0: the speed follows the stick at once, as before 1.80
+ await p.evaluate(()=>{$('gpSM').value='0';$('gpSM').dispatchEvent(new Event('change'));FP.axes=[0,0,0,0]});await p.waitForTimeout(400);await reqs();
+ await p.evaluate(()=>{FP.axes=[0,0,0,1]});await p.waitForTimeout(150);r=await reqs();ok(/^\/jog\?x=0\.0&z=400\.0/.test((r.match(/\/jog\S*/)||[''])[0]),'Smoothing 0: full speed at once '+r.slice(0,60));
+ await p.evaluate(()=>{$('gpSM').value='50';$('gpSM').dispatchEvent(new Event('change'));FP.axes=[0,0,0,0]});await press(4,false);await p.waitForTimeout(400);await reqs();
+ // hysteresis (right stick, dead zone 45 %): starts beyond 45 %, keeps moving at 43 %, stops below 42 %
+ await press(4,true);await p.evaluate(()=>{FP.axes=[0,0,0,0.46]});await p.waitForTimeout(300);r=await reqs();ok(/z=[1-9]/.test(r),'46 %: moves '+r.slice(0,60));
+ await p.evaluate(()=>{FP.axes=[0,0,0,0.43]});await p.waitForTimeout(250);r=await reqs();ok(/z=[1-9]/.test(r)&&!/z=0\.0/.test(r),'back to 43 %: still moves (hysteresis) '+r.slice(0,60));
+ await p.evaluate(()=>{FP.axes=[0,0,0,0.41]});await p.waitForTimeout(250);r=await reqs();ok(/z=0\.0&c=0\.0/.test(r),'41 %: stops '+r.slice(0,60));
+ await p.evaluate(()=>{FP.axes=[0,0,0,0.44]});await p.waitForTimeout(250);r=await reqs();ok(!/z=[1-9]/.test(r),'44 % from rest: does not start '+r.slice(0,60));
+ // Centre sticks: a stick resting at 20 % is taken as the centre; refused while a stick is pushed
+ await press(4,false);await p.evaluate(()=>{FP.axes=[0.2,0,0,-0.05]});await p.waitForTimeout(100);
+ r=await p.evaluate(()=>{gpCentre();return [gp.ol,gp.or,$('gpCen').textContent,JSON.parse(localStorage.getItem('h4gamepad')).ol]});
+ ok(r[0]==0.2&&r[1]==-0.05&&r[2]=='20 % / -5 %'&&r[3]==0.2,'Centre sticks '+r);
+ await p.evaluate(()=>{FP.axes=[0.2,0,0,0.42]});await press(4,true);await p.waitForTimeout(300);r=await reqs();
+ ok(/z=[1-9]/.test(r),'centred: the right stick at 42 % is 47 % from its rest (-5 %), beyond the dead zone 45 %: moves '+r.slice(0,60));
+ await press(4,false);await p.evaluate(()=>{FP.axes=[0.9,0,0,0]});r=await p.evaluate(()=>{gpCentre();return [gp.ol,$('msg').textContent]});ok(r[0]==0.2&&/Let the sticks go/.test(r[1]),'Centre refused with a stick pushed '+r);
+ await p.evaluate(()=>{FP.axes=[0,0,0,0];gp.ol=0;gp.or=0;gpSave()});await p.waitForTimeout(300);await reqs();
  // dead zones (app 1.49): a worn stick that rests at 40 % moves Z with the default 35 %; with 45 % it does not.
  // The indicator shows where the stick is, the dead zone, and green when it would move.
  await p.evaluate(()=>{$('gpSL').value='z';$('gpSL').dispatchEvent(new Event('change'));$('gpSR').value='x';$('gpSR').dispatchEvent(new Event('change'))});

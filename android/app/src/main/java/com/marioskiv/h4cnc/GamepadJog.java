@@ -53,6 +53,18 @@ class GamepadJog {
     // push = a small fraction of it (k 0.7: 10 % travel = 3 % speed, 50 % = 24 %). 0 = straight as before 1.72.
     private static final float FINE = 0.7f;
     private static volatile float fine = FINE;
+    // app 1.80 (the owner: "a little more push and it suddenly goes faster"; the sticks drift a little), as the page:
+    // (1) Centre sticks (page) measures where each released stick rests; it is taken off every reading;
+    // (2) dead zone with hysteresis: moving starts at the dead zone, stops only HYST of the travel inside it, so a stick
+    //     trembling at its edge does not start / stop the jog again and again;
+    // (3) the speeds follow the stick with a time constant (Smoothing %: 50 = 0.3 s, 90 = 0.54 s); a stop (stick back
+    //     in the dead zone, the safety button let go) is never delayed, a reversal goes through 0 at once.
+    private static final float HYST = 0.03f;
+    private static final float SMOOTH = 0.5f;
+    private volatile float smooth = SMOOTH, restL = 0, restR = 0;
+    private final boolean[] active = new boolean[4];  // left stick, right stick, C+ trigger, C- trigger
+    private final double[] smoothed = new double[3];  // X, Z, C as sent
+    private long lastStepMs = 0;
 
     private final MainActivity activity;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -194,6 +206,10 @@ class GamepadJog {
             deadT = dead(o, "dt", DEAD_TRIGGER);
             double fc = o.optDouble("fc", Double.NaN);
             fine = Double.isNaN(fc) ? FINE : (float) Math.min(0.95, Math.max(0, fc / 100));
+            double sm = o.optDouble("sm", Double.NaN);
+            smooth = Double.isNaN(sm) ? SMOOTH : (float) Math.min(0.9, Math.max(0, sm / 100));
+            restL = rest(o, "ol");
+            restR = rest(o, "or");
             JSONObject m = o.optJSONObject("map");
             if (m != null) {
                 Map<String, String[]> n = new HashMap<>();
@@ -211,6 +227,16 @@ class GamepadJog {
             }
         } catch (Exception ignored) {
         }
+    }
+
+    // a stick's rest position from the page (Centre sticks), -0.3 .. 0.3
+    private static float rest(JSONObject o, String k) {
+        double v = o.optDouble(k, 0);
+        return Double.isNaN(v) ? 0 : (float) Math.min(0.3, Math.max(-0.3, v));
+    }
+
+    private static float centred(float v, float rest) {
+        return Math.max(-1f, Math.min(1f, v - rest));
     }
 
     // a dead zone in % from the page -> 0 .. 0.9
@@ -341,11 +367,36 @@ class GamepadJog {
         }
     }
 
-    private static float dz(float v, float d) {
+    // input i (0 left stick, 1 right stick, 2 / 3 triggers) beyond its dead zone d, with hysteresis, then the curve
+    private float dz(float v, float d, int i) {
         float a = Math.abs(v);
-        if (a <= d) return 0;
+        if (active[i] ? a < d - HYST : a <= d) {
+            active[i] = false;
+            return 0;
+        }
+        active[i] = true;
+        d = Math.max(0, d - HYST);
         float n = Math.min(1f, (a - d) / (1 - d));
         return Math.signum(v) * ((1 - fine) * n + fine * n * n * n);
+    }
+
+    // the speeds sent follow the wanted ones with the time constant of Smoothing; 0 and a reversal at once
+    private double[] smoothen(double[] want, long now) {
+        double dt = Math.min(0.2, Math.max(0, (now - lastStepMs) / 1000.0)), tau = smooth * 0.6;
+        double f = tau > 0 ? 1 - Math.exp(-dt / tau) : 1;
+        lastStepMs = now;
+        for (int i = 0; i < 3; i++) {
+            double x = want[i];
+            if (x == 0) {
+                smoothed[i] = 0;
+                continue;
+            }
+            double s = smoothed[i] * x < 0 ? 0 : smoothed[i], w = s + (x - s) * f;
+            if (Math.abs(x - w) < Math.abs(x) * 0.01) w = x;  // the last 1 % at once
+            // never below 0.1 while moving: "0.0" would be a stop
+            smoothed[i] = Math.signum(x) * Math.max(Math.abs(w), Math.min(Math.abs(x), 0.1));
+        }
+        return smoothed.clone();
     }
 
     private final Runnable tick = new Runnable() {
@@ -369,7 +420,7 @@ class GamepadJog {
             hatDown = hatUp = hatLeft = hatRight = false;
         }
         double sp = held("fast") ? fast : speed;
-        double sl = dz(lx, deadL), sr = dz(ry, deadR);
+        double sl = dz(centred(lx, restL), deadL, 0), sr = dz(centred(ry, restR), deadR, 1);
         double vz = (revZ ? -1 : 1) * ("z".equals(stickL) ? sl : "z".equals(stickR) ? sr : 0) * sp;
         double vx = (revX ? -1 : 1) * ("x".equals(stickL) ? sl : "x".equals(stickR) ? sr : 0) * sp;
         float left = l2, right = r2;
@@ -378,13 +429,18 @@ class GamepadJog {
             if (!down.contains(sonyLegacy ? KeyEvent.KEYCODE_BUTTON_L1 : KeyEvent.KEYCODE_BUTTON_L2)) left = 0;
             if (!down.contains(sonyLegacy ? KeyEvent.KEYCODE_BUTTON_R1 : KeyEvent.KEYCODE_BUTTON_R2)) right = 0;
         }
-        double vc = (revC ? -1 : 1) * (dz(amount("cp", left, right), deadT) - dz(amount("cm", left, right), deadT)) * sp * cFactor;
+        double vc = (revC ? -1 : 1) * (dz(amount("cp", left, right), deadT, 2) - dz(amount("cm", left, right), deadT, 3)) * sp * cFactor;
         showAxes(now, left, right);
         boolean en = held("enable");
+        double[] v = smoothen(en ? new double[]{vx, vz, vc} : new double[]{0, 0, 0}, now);
+        boolean stickNoSafety = !en && (vx != 0 || vz != 0 || vc != 0);
+        vx = v[0];
+        vz = v[1];
+        vc = v[2];
         boolean want = en && (vx != 0 || vz != 0 || vc != 0);
         // a stick moved without the safety button for half a second: say so on the screen, once per such move (until
         // 1.62 it was written only in Settings, Gamepad, and the machine just did not move)
-        if (!en && (vx != 0 || vz != 0 || vc != 0)) {
+        if (stickNoSafety) {
             if (stickNoSafetyMs == 0) stickNoSafetyMs = now;
             if (!safetyHintShown && now - stickNoSafetyMs > 500) {
                 safetyHintShown = true;

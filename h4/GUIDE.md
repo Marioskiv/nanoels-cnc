@@ -498,8 +498,12 @@ Do it in this order, the motors free to move, nothing in the chuck, a hand on th
   - **Dead zones** (app 1.49): for the left stick, the right stick and L2 / R2, in % of the full travel (defaults
     35 / 45 / 5 %, 0-90 %). Below its dead zone a stick or trigger moves nothing. The same page shows where each
     stick and trigger is now: grey band = dead zone, the marker turns green when it would move. With a worn gamepad
-    whose released stick does not come back to the middle, raise that dead zone until the released stick stays in
-    the grey.
+    whose released stick does not come back to the middle, first press **Centre sticks** (app 1.80, sticks let go):
+    the rest position is taken off every reading; if it still moves, raise that dead zone until the released stick
+    stays in the grey.
+  - **Smoothing** (app 1.80, default 50 %, 0-90 %): the speed follows the stick with a time constant (50 % = 0.3 s),
+    so a little more push does not make the axis jump; letting go of the stick or the safety button stops at once.
+    The dead zone has hysteresis (3 % of the travel), so a stick trembling at its edge does not start / stop the jog.
   - **Android app** (recommended): pair the gamepad with the phone, open the app. See
     [android/README.md](../android/README.md).
   - Chrome on a phone or computer: the page reads the gamepad after a one-time browser setting (see *Settings, Gamepad*).

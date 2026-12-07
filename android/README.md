@@ -183,6 +183,13 @@ app is open. **This is not an emergency stop**: keep the power-supply switch wit
 or trigger moves slowly and full travel still gives the same top speed (70 %: 10 % travel = 3 % speed, 50 % = 24 %).
 Settings, Gamepad, *Fine control near the centre*: 0 = straight as before.
 
+**Smoothing and Centre sticks (app 1.80):** the speed follows the stick gently instead of jumping with it (*Smoothing*,
+50 % = 0.3 s, 0 = at once as before); letting the stick go or the safety button stops at once, never smoothed, and
+reversing goes through 0 at once. The dead zone has hysteresis: the jog starts at the dead zone and stops only 3 % of
+the travel inside it, so a stick trembling at its edge does not start and stop the jog again and again. **Centre
+sticks** (let both sticks go, then press) measures where each released stick rests and takes that off every reading:
+a stick that drifts no longer needs a large dead zone.
+
 ## Build
 
 GitHub builds the APK (workflow `.github/workflows/android.yml`) on every change of this folder and publishes it
