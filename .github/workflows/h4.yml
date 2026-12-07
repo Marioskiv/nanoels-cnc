@@ -48,6 +48,7 @@ jobs:
           python3 h4/test/h4sim/build.py /tmp/h4sim
           NODE_PATH=/tmp/pw/node_modules node h4/test/app_syntax.js
           NODE_PATH=/tmp/pw/node_modules node h4/test/app_crawl.js
+          NODE_PATH=/tmp/pw/node_modules node h4/test/lathe/gamepad.js android/app/src/main/assets/h4/index.html
           NODE_PATH=/tmp/pw/node_modules node h4/test/h4sim/app_test.js /tmp/h4sim 18380
 
   linuxcnc:
