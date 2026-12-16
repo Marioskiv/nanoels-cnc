@@ -204,7 +204,52 @@ def run_checks():
     check(zmin >= -8 - bl - 0.01 and zmax <= 0 + bl + 0.01,
           "turning: Z stayed between the stops 0 and -8 (%.3f .. %.3f mm, backlash %.2f)" % (zmin, zmax, bl))
     lathe_jog_checks()  # last: its moves leave Z's backlash taken the other way
+    outside_stops_checks()
     encoder_reverse_checks()  # restarts the H4 twice
+    stops_after_restart_checks()  # restarts the H4
+
+
+def outside_stops_checks():
+    """Firmware 1.61 (Marios's H4, 2026-12-16): an axis outside its lathe stops (moved there by Home All or a program).
+    The original H4 sent it straight to the stop at the first key press - one move of the whole distance, at Marios's
+    H4 250 mm, more than the travel: emergency stop "Requested position outside machine" after every start. Now a key
+    or a jog step moves it by its own step towards the stops, and not at all further out; no emergency stop."""
+    lathe(mode=0, pitch=0, zl="", zr="", xl="", xr="")
+    time.sleep(0.3)
+    z0 = T.status()["z"]
+    lathe(zl=z0 + 20, zr=z0 + 10)          # both stops on the left of Z: Z stands outside them on the right
+    for _ in range(20):
+        if T.status()["lathe"]["zr"] is not None:
+            break
+        time.sleep(0.05)
+    _, z1, _, _ = hold_key(37, 0.6)        # RIGHT: further out - nothing
+    check(abs(z1 - z0) < 0.005 and T.status()["estop"] == 0,
+          "outside the stops: the arrow further out does not move Z (%.3f -> %.3f), no emergency stop" % (z0, z1))
+    T.post("/key", code=57)                # LEFT, one press with step 1 mm: towards the stops, by its step only
+    time.sleep(1.2)
+    z2 = T.status()["z"]
+    check(abs((z2 - z1) - 1.0) < 0.02 and T.status()["estop"] == 0,
+          "outside the stops: one press towards them moves Z by its step (%.3f -> %.3f, the stop is at %.3f), "
+          "not straight to the stop" % (z1, z2, z0 + 10))
+    before = T.status()["z"]
+    T.post("/jogstep", axis="z", d=1, f=600)
+    time.sleep(0.8)
+    T.post("/jogstep", axis="z", d=-1, f=600)
+    time.sleep(0.8)
+    moved = abs(T.status()["z"] - before)
+    check(abs(moved - 1.0) < 0.02 and T.status()["estop"] == 0,
+          "outside the stops: of the jog box steps +1 and -1 only the one towards the stops moves Z (%.3f mm)" % moved)
+    lathe(zl="", zr="", xl="", xr="")
+
+
+def stops_after_restart_checks():
+    """Firmware 1.61 (Marios: no parameters at a start until Home): lathe stops are gone after a restart."""
+    lathe(zl=5, zr=-5, xl=2, xr=-2)
+    time.sleep(1.5)                        # the stops saved (saveIfChanged), as before 1.61 they came back
+    code = set_config()
+    l = T.status()["lathe"]
+    check(code == 200 and l["zl"] is None and l["zr"] is None and l["xl"] is None and l["xr"] is None,
+          "after a restart no lathe stops are left (%s %s %s %s)" % (l["zl"], l["zr"], l["xl"], l["xr"]))
 
 
 def hold_key(code, secs):

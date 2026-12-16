@@ -181,7 +181,7 @@ const bool WIFI_ENABLED = true; // web page on the controller: G-code files, sta
 #define SOFTWARE_VERSION 12
 // Version of this CNC fork's firmware: the app compares it with the newest "firmware-v..." release on GitHub.
 // Raise it with every firmware change that is released.
-#define FW_VERSION "1.60"
+#define FW_VERSION "1.61"
 
 // To be changed whenever a different PCB / encoder / stepper / ... design is used.
 #define HARDWARE_VERSION 4
@@ -1374,11 +1374,18 @@ void taskDisplay(void *param) {
       beepFlag = false;
       beep();
     }
-    if (abs(z.pendingPos) > z.estopSteps || abs(x.pendingPos) > x.estopSteps) {
+    if (labs(z.pendingPos) > z.estopSteps || labs(x.pendingPos) > x.estopSteps) {
+      // firmware 1.61: which axis, how far and in which mode, in the lasting log (/events); before, nothing was written
+      Axis* a = labs(z.pendingPos) > z.estopSteps ? &z : &x;
+      char text[112];
+      snprintf(text, sizeof(text), "EMERGENCY STOP: %c asked to move %.1f mm at once (more than its travel), mode %d",
+          a->name, a->pendingPos / axisStepsPerMm(a), mode);
+      cncLog(text);
       setEmergencyStop(ESTOP_POS);
     }
     taskYIELD();
   }
+  eventsFlushNow();  // nothing moves now: the emergency stop's line stays after the restart (1.61)
   lcd.clear();
   lcd.setCursor(0, 0);
   lcd.print("EMERGENCY STOP");
@@ -1472,6 +1479,25 @@ long holdSpeed(Axis* a) {
   return s > 0 ? min(s, long(a->speedManualMove)) : gcodeHoldSpeed(a);
 }
 
+// Firmware 1.61: a manual move (keys, handwheel, the app's jog) and the lathe stops. A stop only keeps the axis from
+// going further out on its own side; an axis that stands outside its stops (moved there by Home All or a program, which
+// do not know the lathe stops) moves freely back towards them. The original H4 sent it straight to the stop instead:
+// one key press asked for the whole distance at once (e.g. 250 mm), more than the axis's travel, and the H4 ended in
+// the emergency stop "Requested position outside machine" (Marios's H4, 2026-12-16: blocked after every start).
+// Also never more than 90 % of the travel in one move (the app's step requests add up): that emergency stop is only
+// for real faults.
+long jogClampToStops(Axis* a, long posCopy, long delta) {
+  if (delta > 0 && a->leftStop != LONG_MAX) {
+    if (posCopy >= a->leftStop) return 0;  // on or past its stop on this side: not further out
+    if (posCopy + delta > a->leftStop) delta = a->leftStop - posCopy;
+  } else if (delta < 0 && a->rightStop != LONG_MIN) {
+    if (posCopy <= a->rightStop) return 0;
+    if (posCopy + delta < a->rightStop) delta = a->rightStop - posCopy;
+  }
+  long maxMove = max(1L, a->estopSteps / 10 * 9);
+  return max(-maxMove, min(maxMove, delta));
+}
+
 // one step of the app's jog box (lathe modes), run by the axis's own move task
 void appStepMove(Axis* a) {
   int i = appAxisIndex(a);
@@ -1480,10 +1506,8 @@ void appStepMove(Axis* a) {
   // as the keys: nothing while ON, nor while the pitch axis waits for the spindle (SYN)
   if (d == 0 || isOn || mode == MODE_GCODE || emergencyStop != ESTOP_NONE || (spindlePosSync != 0 && a == getPitchAxis())) return;
   long posCopy = a->pos + a->pendingPos;
-  long t = posCopy + d;
-  if (t > a->leftStop) t = a->leftStop;  // not out of the stops, as the keys
-  else if (t < a->rightStop) t = a->rightStop;
-  long delta = cncClampJog(a, posCopy, t - posCopy);  // soft limits, not further into a pressed home switch
+  long delta = jogClampToStops(a, posCopy, d);  // the stops as the keys (1.61), at most 90 % of the travel
+  delta = cncClampJog(a, posCopy, delta);       // soft limits, not further into a pressed home switch
   if (delta == 0) return;
   a->movingManually = true;
   stepperEnable(a, true);
@@ -1627,12 +1651,7 @@ void taskMoveZ(void *param) {
         if (pulseDelta == 0 && appHold(&z) > 0) delta = sign * max(1L, holdSpeed(&z) / 20);  // the app: 50 ms pieces
 
         long posCopy = z.pos + z.pendingPos;
-        // Don't left-right move out of stops.
-        if (posCopy + delta > z.leftStop) {
-          delta = z.leftStop - posCopy;
-        } else if (posCopy + delta < z.rightStop) {
-          delta = z.rightStop - posCopy;
-        }
+        delta = jogClampToStops(&z, posCopy, delta); // not further out of the stops; back in freely (1.61)
         delta = cncClampJog(&z, posCopy, delta); // soft limits, not further into a pressed home switch
         z.speedMax = getStepMaxSpeed(&z);
         stepToContinuous(&z, posCopy + delta);
@@ -1701,11 +1720,7 @@ void taskMoveX(void *param) {
       if (pulseDelta == 0 && appHold(&x) > 0) delta = sign * max(1L, holdSpeed(&x) / 20);  // the app: 50 ms pieces
 
       long posCopy = x.pos + x.pendingPos;
-      if (posCopy + delta > x.leftStop) {
-        delta = x.leftStop - posCopy;
-      } else if (posCopy + delta < x.rightStop) {
-        delta = x.rightStop - posCopy;
-      }
+      delta = jogClampToStops(&x, posCopy, delta); // not further out of the stops; back in freely (1.61)
       delta = cncClampJog(&x, posCopy, delta); // soft limits, not further into a pressed home switch
       stepToContinuous(&x, posCopy + delta);
       waitForStep(&x);
@@ -3304,6 +3319,11 @@ void taskAttachInterrupts(void *param) {
 }
 
 void setEmergencyStop(int kind) {
+  // firmware 1.61: every emergency stop in the lasting log (ESTOP_POS writes its own line with the axis and distance)
+  if (kind == ESTOP_KEY) cncLog("EMERGENCY STOP: a key was down at power-up");
+  else if (kind == ESTOP_MARK_ORIGIN) cncLog("EMERGENCY STOP: unable to mark origin");
+  else if (kind == ESTOP_ON_OFF) cncLog("EMERGENCY STOP: unable to turn on/off");
+  else if (kind == ESTOP_OFF_MANUAL_MOVE) cncLog("EMERGENCY STOP: off during a manual move");
   emergencyStop = kind;
   cncStepsEnabled = false; // GCODE mode: no more steps at all
   z.homed = x.homed = a1.homed = false;
@@ -3406,6 +3426,12 @@ void setup() {
   a1.savedLeftStop = a1.leftStop = pref.getLong(PREF_LEFT_STOP_A1, LONG_MAX);
   a1.savedRightStop = a1.rightStop = pref.getLong(PREF_RIGHT_STOP_A1, LONG_MIN);
   a1.savedDisabled = a1.disabled = pref.getBool(PREF_DISABLED_A1, false);
+  // Firmware 1.61 (Marios: "at every start the machine must have no parameters until Home, I move the axes wherever
+  // I want; it is a hybrid, manual and CNC"): the lathe stops are not kept over a restart. Positions may have changed
+  // while it was off (moved by hand), and stops from the last session then fenced the axis in where it no longer was.
+  // The cleared values are saved at the next save (saveIfChanged), so the old ones are gone for good.
+  z.leftStop = x.leftStop = a1.leftStop = LONG_MAX;
+  z.rightStop = x.rightStop = a1.rightStop = LONG_MIN;
   savedSpindlePos = spindlePos = pref.getLong(PREF_SPINDLE_POS);
   savedSpindlePosAvg = spindlePosAvg = pref.getLong(PREF_SPINDLE_POS_AVG);
   savedSpindlePosSync = spindlePosSync = pref.getInt(PREF_OUT_OF_SYNC);
