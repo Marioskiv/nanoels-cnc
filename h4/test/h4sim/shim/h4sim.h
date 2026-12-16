@@ -256,6 +256,11 @@ inline bool psramFound() { return false; }
 inline void* ps_malloc(size_t n) { return malloc(n); }
 void tone(uint8_t pin, unsigned int frequency, unsigned long duration = 0);
 void noTone(uint8_t pin);
+// LED PWM (LEDC): C as the spindle makes its step pulses with it (cspin.ino); the simulated pin gets freq pulses a second
+bool ledcAttachChannel(uint8_t pin, uint32_t freq, uint8_t resolution, int8_t channel);
+uint32_t ledcChangeFrequency(uint8_t pin, uint32_t freq, uint8_t resolution);
+bool ledcWrite(uint8_t pin, uint32_t duty);
+bool ledcDetach(uint8_t pin);
 inline long random(long a, long b) { return a + (b > a ? ::random() % (b - a) : 0); }
 inline long random(long b) { return random(0, b); }
 inline void randomSeed(unsigned long s) { srandom((unsigned)s); }

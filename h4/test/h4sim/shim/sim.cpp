@@ -257,12 +257,38 @@ static double spindleCounts = 0;   // since the start
 static int64_t spindleAtNs = 0;
 static int64_t pcntBase = 0;
 static int encoderCountsPerTurn() { return atoi(envOr("H4SIM_ENCODER_COUNTS", "1200").c_str()); }
+// /spindle?cfollow=N: the chuck is turned by the A1 (C) motor through a belt, N of its steps per chuck turn (C as the
+// spindle, cspin.ino): the encoder follows A1's steps (+ steps = counting up) instead of the spindle's rpm
+static std::atomic<double> cFollow{0};
+static double cFollowBase = 0;
+static int64_t cFollowA1 = 0;
 static int64_t spindleNow() {
   std::lock_guard<std::mutex> g(machineLock);
   int64_t n = nowNs();
-  spindleCounts += spindleRpm.load() / 60.0 * encoderCountsPerTurn() * (n - spindleAtNs) / 1e9;
+  if (cFollow.load() > 0) spindleCounts = cFollowBase + (motors[2].steps.load() - cFollowA1) * encoderCountsPerTurn() / cFollow.load();
+  else spindleCounts += spindleRpm.load() / 60.0 * encoderCountsPerTurn() * (n - spindleAtNs) / 1e9;
   spindleAtNs = n;
   return (int64_t)floor(spindleCounts);
+}
+
+// LEDC: one pin at a time (C as the spindle); its pulses are made in traceThread, every millisecond
+static std::atomic<int> ledcPin{-1};
+static std::atomic<double> ledcFreq{0};
+static double ledcFrac = 0;
+static std::atomic<long> ledcAttaches{0};
+bool ledcAttachChannel(uint8_t pin, uint32_t freq, uint8_t, int8_t) { ledcFreq = freq; ledcFrac = 0; ledcPin = pin; ledcAttaches++; return true; }
+uint32_t ledcChangeFrequency(uint8_t, uint32_t freq, uint8_t) { ledcFreq = freq; return freq; }
+bool ledcWrite(uint8_t, uint32_t) { return true; }
+bool ledcDetach(uint8_t) { ledcPin = -1; ledcFreq = 0; return true; }
+static void ledcTick(double seconds) {
+  int pin = ledcPin.load();
+  if (pin < 0) return;
+  ledcFrac += ledcFreq.load() * seconds;
+  while (ledcFrac >= 1) {
+    setOut(pin, 0);  // a step: the pin goes LOW (counted with the DIR pin's level), then HIGH again
+    setOut(pin, 1);
+    ledcFrac -= 1;
+  }
 }
 esp_err_t pcnt_unit_config(const pcnt_config_t*) { return ESP_OK; }
 esp_err_t pcnt_counter_clear(pcnt_unit_t) { pcntBase = spindleNow(); return ESP_OK; }
@@ -282,6 +308,7 @@ static void traceThread() {
   for (;;) {
     next += 1000000;
     std::this_thread::sleep_until(t0 + std::chrono::nanoseconds(next));
+    ledcTick(0.001);
     TraceRow r = {(uint32_t)(next / 1000000), spindleNow(), motors[0].steps.load(), motors[1].steps.load(), motors[2].steps.load()};
     std::lock_guard<std::mutex> g(traceLock);
     traceRing[traceHead] = r;
@@ -1022,7 +1049,7 @@ static std::string stateJson() {
   j += "],\"inputs\":{";
   int pins[] = {12, 13, 14};
   for (int i = 0; i < 3; i++) j += (i ? "," : "") + jsonStr(std::to_string(pins[i])) + ":" + std::to_string(inputLevel(pins[i]));
-  j += "},\"spindleCounts\":" + std::to_string(spindleNow()) + ",\"spindleRpm\":" + std::to_string(spindleRpm.load()) + ",\"beeps\":" + std::to_string(beeps.load()) + ",\"loops\":" + std::to_string(loopCalls.load()) + "}";
+  j += "},\"spindleCounts\":" + std::to_string(spindleNow()) + ",\"spindleRpm\":" + std::to_string(spindleRpm.load()) + ",\"beeps\":" + std::to_string(beeps.load()) + ",\"loops\":" + std::to_string(loopCalls.load()) + ",\"ledcHz\":" + std::to_string(ledcPin.load() >= 0 ? ledcFreq.load() : 0.0) + "}";
   return j;
 }
 static void controlServer() {
@@ -1063,7 +1090,15 @@ static void controlServer() {
         if (down.empty() || down == "0") keyEvents.push_back(code7);
       } else if (r.path == "/spindle") {
         spindleNow();
-        spindleRpm = atof(qarg(q, "rpm").c_str());
+        std::string cf = qarg(q, "cfollow");
+        if (!cf.empty()) {
+          std::lock_guard<std::mutex> g(machineLock);
+          cFollowBase = spindleCounts;
+          cFollowA1 = motors[2].steps.load();
+          cFollow = atof(cf.c_str());
+        } else {
+          spindleRpm = atof(qarg(q, "rpm").c_str());
+        }
       } else if (r.path == "/input") {
         int pin = atoi(qarg(q, "pin").c_str());
         std::string lv = qarg(q, "level");

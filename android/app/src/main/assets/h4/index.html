@@ -130,6 +130,8 @@ canvas{background:#000;border-radius:8px;display:block;margin:auto;max-width:100
 .ltjogt{grid-column:1/-1;padding:7px}.ltjog{grid-column:1/-1}.ltjog #jogBox{display:flex;flex-direction:column;gap:6px}.ltjog .jog{min-height:150px}
 .ltjog .pad{grid-template-columns:repeat(3,minmax(0,120px));grid-template-rows:repeat(3,minmax(40px,64px));grid-template-areas:"tl xm tr" "zm c zp" "bl xp br"}
 #jogBox.lathe .pb[data-a="C"],#jogBox.lathe #padCl{display:none}
+/* firmware 1.63: C jogs in the lathe modes too (in the top corners of the lathe pad) */
+#jogBox.lathe.lc .pb[data-a="C"]{display:block}.ltjog #jogBox.lc .pad{grid-template-areas:"cm xm cp" "zm c zp" "bl xp br"}
 .ltstops{grid-column:1/-1;display:flex;align-items:center;gap:6px;font-size:.85em;color:var(--or)}.ltstops span{flex:1}.ltstops button{padding:6px 8px}
 .ltzb.ok{border-color:var(--ok);color:var(--ok)}
 .cfgh{margin:6px 0 0;font-size:15px;color:var(--or)}
@@ -176,6 +178,7 @@ canvas{background:#000;border-radius:8px;display:block;margin:auto;max-width:100
 .ltax .v{font:600 clamp(28px,4.3vw,46px)/1.05 ui-monospace,monospace;text-align:right;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}
 .ltax .v small,.ltsp .v small{font:500 12px system-ui;color:var(--dim);margin-left:5px}
 .ltsp{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:6px;background:var(--tile);border:1px solid var(--tileb);border-radius:12px;padding:5px 10px}
+.ltcs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:var(--tile);border:1px solid var(--tileb);border-radius:12px;padding:5px 8px}.ltcs b{font-size:12px;color:var(--dim)}.ltcs button{min-width:40px;padding:6px 8px;font-weight:700}.ltcs .v{font:600 18px ui-monospace,monospace;min-width:58px;text-align:center}.ltcs .go{background:#2e9e5b;color:#fff;border:0;border-radius:8px;min-width:96px}.ltcs .go.on{background:#d64040}.ltcs small{flex-basis:100%;color:var(--or);font-size:11px}
 .ltsp b{font-size:12px;color:var(--dim);font-weight:600}button.ltsp{font:inherit;color:inherit;cursor:pointer;text-align:left}button.ltchz{display:block;text-align:center;font-weight:700;color:var(--or);border:2px solid var(--or)}.ltsp .v{font:600 clamp(18px,2.4vw,24px) ui-monospace,monospace;text-align:right;white-space:nowrap}
 .ltpanel h3{margin:0;font-size:16px}
 .card.ltpanel{overflow-y:auto;min-height:0}
@@ -282,6 +285,7 @@ button.ddb.on{border-color:var(--or)}button.ddb.on>i{transform:rotate(180deg)}bu
 <div class="ltax" id="ltXb"><span class="l">X</span><span class="v"><span id="ltXv">-</span><small id="ltXu"></small></span></div>
 <button type="button" class="ltsp ltchk" id="ltChk" onclick="chkToggle()"><b id="ltAngL"></b><span class="v" id="ltAng">-</span></button>
 <button type="button" class="ltsp ltchz" id="ltChz" onclick="chkZero()"></button>
+<div class="ltcs" id="ltCs" hidden><b id="ltCsL"></b><button type="button" onclick="csStep(-1)">&minus;</button><span class="v" id="ltCsV"></span><button type="button" onclick="csStep(1)">+</button><button type="button" id="ltCsD" onclick="csDirToggle()"></button><button type="button" class="go" id="ltCsGo" onclick="csGo()"></button><small id="ltCsN"></small></div>
 <div class="ltsyn" id="ltSyn" hidden></div><button type="button" class="ltjogt" id="ltJogT" onclick="ltJogToggle()"></button><div class="ltjog" id="ltJog" hidden></div><div class="ltstops" id="ltStops" hidden><span id="ltStopsT"></span><button type="button" onclick="ltStopsClear()" id="ltStopsB"></button></div></div>
 <div class="card ltpanel" id="ltForm"></div></div></div>
 <div class="ltbot"><button type="button" class="ltstart" id="ltStart"><span class="fill" id="ltFill"></span><span id="ltStartT"></span></button>
@@ -946,7 +950,7 @@ const I18N={
 'The machine parameters of this firmware (my_machine.h, from LinuxCNC) were stored in the H4.':'Οι παράμετροι μηχανής αυτού του firmware (my_machine.h, από το LinuxCNC) αποθηκεύτηκαν στο H4.',
 'Firmware updated. Restarting...':'Το firmware γράφτηκε. Επανεκκίνηση...',
 'The H4 is in a lathe mode: choose GCODE first (the GCODE button)':'Το H4 είναι σε λειτουργία τόρνου: πάτα πρώτα GCODE (κουμπί GCODE)',
-'C does not move in the lathe modes: choose GCODE first':'Ο C δεν κινείται στον τόρνο: άνοιξε την οθόνη CNC (G-code)','Z waits for the chuck (SYN): turn the chuck by hand a little (at most one turn)':'Το Z περιμένει το τσοκ (SYN): γύρνα λίγο το τσοκ με το χέρι (το πολύ μία στροφή)','The H4 is ON: switch it OFF (or STOP) to jog':'Το H4 είναι ON: σβήσ\'το (OFF ή STOP) για jog','GCODE mode':'Λειτουργία GCODE',
+'C does not move in the lathe modes: choose GCODE first':'Ο C δεν κινείται στον τόρνο: άνοιξε την οθόνη CNC (G-code)','C turns as the spindle: C STOP first.':'Ο C γυρίζει ως άτρακτος: πρώτα C ΣΤΟΠ.','C is not connected (Machine settings: A1 axis).':'Ο C δεν είναι συνδεδεμένος (Ρυθμίσεις μηχανήματος: άξονας A1).','C is switched off (Axes ON first).':'Ο C είναι σβηστός (πρώτα Axes ON).','C turns as the spindle only in the lathe modes.':'Ο C γυρίζει ως άτρακτος μόνο στον τόρνο.','The machine is busy: wait until it has stopped.':'Το μηχάνημα είναι απασχολημένο: περίμενε να σταματήσει.','C is moving: wait until it has stopped.':'Ο C κινείται: περίμενε να σταματήσει.','Too fast for C as the spindle (setting cSpMax).':'Πολύ γρήγορα για τον C ως άτρακτο (ρύθμιση cSpMax).','Z waits for the chuck (SYN): turn the chuck by hand a little (at most one turn)':'Το Z περιμένει το τσοκ (SYN): γύρνα λίγο το τσοκ με το χέρι (το πολύ μία στροφή)','The H4 is ON: switch it OFF (or STOP) to jog':'Το H4 είναι ON: σβήσ\'το (OFF ή STOP) για jog','GCODE mode':'Λειτουργία GCODE',
  // why a G-code program may not start (firmware homing.ino cncStartRefusal / cncAxisMovingRefusal; also the status line)
  'Driver alarm or E-stop':'Alarm driver ή έκτακτη ανάγκη','X on its switch':'Ο X πάνω στον διακόπτη του','Z on its switch':'Ο Z πάνω στον διακόπτη του',
  'Homing':'Home σε εξέλιξη','Home All first':'Πρώτα Home All','Axes are off: Axes ON in the app (beside STOP) or key A on the H4':'Οι άξονες είναι σβηστοί: ΑΞΟΝΕΣ ON στο app (δίπλα στο STOP) ή πλήκτρο A στο H4',
@@ -1278,7 +1282,7 @@ function jogDetent(n){if(!jogOk())return;jogPending=Math.max(-5,Math.min(5,jogPe
 // one jog move at a time: the next one goes when a status read after it shows the machine idle again
 async function jogSend(){if(jogBusy||!jogPending||st.running||st.jog||polls<jogPoll+2)return;const d=+(jogPending*jogStep).toFixed(4),n=jogPending;jogPending=0;jogBusy=true;
  const f=jogAxis=='C'?gp.n*gp.c:gp.n;
- try{if(st.gcodeMode===0){if(jogAxis=='C')throw new Error(T('C does not move in the lathe modes: choose GCODE first'));
+ try{if(st.gcodeMode===0){if(jogAxis=='C'&&!st.cs)throw new Error(T('C does not move in the lathe modes: choose GCODE first'));
    await post('/jogstep?'+new URLSearchParams({axis:jogAxis.toLowerCase(),d,f}))}  // lathe: the H4's own move, no G-code
   else await post('/mdi',new URLSearchParams({line:'G91 G1 '+jogAxis+d+' F'+f}))}catch(e){if(e.message=='Busy')jogPending=Math.max(-5,Math.min(5,jogPending+n));else{msg(T(e.message));jogPending=0}}
  jogPoll=polls;jogBusy=false}
@@ -1364,8 +1368,8 @@ let ltJogOpen=false;try{ltJogOpen=localStorage.getItem('h4ltjog')=='1'}catch(e){
 function ltJogToggle(){ltJogOpen=!ltJogOpen;try{localStorage.setItem('h4ltjog',ltJogOpen?'1':'0')}catch(e){}ltJogShow()}
 function ltJogShow(){const L=ltT();$('ltJog').hidden=!ltJogOpen;$('ltJogT').textContent=ltJogOpen?L.jogHide:L.jogShow;$('ltJogT').classList.toggle('on',ltJogOpen)}
 function jogPlace(t){const b=$('jogBox');if(!b)return;
- if(t=='lathe'){if(b.parentNode!==$('ltJog'))$('ltJog').appendChild(b);b.classList.add('lathe');if(jogAxis=='C')selAxis('Z')}
- else if(t=='control'){if(b.parentNode!==$('ctl'))$('ctl').insertBefore(b,$('ctl').querySelector('.act'));b.classList.remove('lathe')}}
+ if(t=='lathe'){if(b.parentNode!==$('ltJog'))$('ltJog').appendChild(b);b.classList.add('lathe');const lc=!!(st&&st.cs&&st.cActive);b.classList.toggle('lc',lc);if(jogAxis=='C'&&!lc)selAxis('Z')}
+ else if(t=='control'){if(b.parentNode!==$('ctl'))$('ctl').insertBefore(b,$('ctl').querySelector('.act'));b.classList.remove('lathe','lc')}}
 function tab(t,noHist){jogPlace(t);if(!TN.includes(t))t='control';if(window.ddClose)ddClose();if(t!=curTab)alog('SCREEN',t);if(window.navOpen&&$('tabs').classList.contains('open'))setTimeout(()=>navOpen(false));if(t!=curTab){curTab=t;
   document.querySelectorAll('main>section').forEach(s=>s.hidden=s.dataset.tab!=t);
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t==t||(t=='program'&&b.dataset.t=='control')));
@@ -1431,7 +1435,7 @@ let logRead=-1;function tabBadges(){const b=q=>document.querySelector('#tabs but
 // H4 conventions (as its display): Z grows to the left (towards the chuck); X grows towards the centre, so with
 // X0 on the centre line the outside of the part is negative (X = -Ø/2).
 const LTT={en:{tabs:{control:'CNC (G-code)',lathe:'Lathe',program:'G-code',h4:'H4 keys',machine:'Machine',params:'Machine parameters',settings:'Settings'},
-  rpm:'Spindle',rpmu:'rpm',ang:'Chuck',chz:'0° here',chzDone:'Chuck angle: 0° here.',now:'On the H4 now',start:'HOLD TO START',running:'RUNNING',
+  rpm:'Spindle',rpmu:'rpm',ang:'Chuck',chz:'0° here',chzDone:'Chuck angle: 0° here.',cs:{t:'C as spindle',go:'C START',stop:'C STOP',fwd:'forward ⟳',back:'backward ⟲',lost:'C'+"'"+'s angle is not exact: Home All (or a new C zero) before a program with C.',ask:'Turn the chuck with C at {r} rpm {d}? The chuck must be free to turn.'},now:'On the H4 now',start:'HOLD TO START',running:'RUNNING',
   inch:'The lathe screen works in mm: set the H4 to mm.',gcode:'The H4 is in G-code mode: choose a mode above to switch it to the lathe.',
   pass:'pass',passes:'passes',ready:'ready',estimate:'at',stopped:'time: start the spindle to see it',
   ext:'External',int:'Internal',none:'—',stops:'Stops on: {s} - the arrows stop there',syn:'Z waits for the chuck (SYN on the H4): turn the chuck by hand a little (at most one turn), then Z moves again. The H4 keeps the thread in step this way.',stopsClr:'Clear stops',jogShow:'Jog ▾',jogHide:'Jog ▴',legend:['part','material that comes off','Z0 and lengths','tool path'],sim:'Simulate',
@@ -1464,7 +1468,7 @@ const LTT={en:{tabs:{control:'CNC (G-code)',lathe:'Lathe',program:'G-code',h4:'H
    passes:'Passes',starts:'Starts',dir:'Direction',hand:'Hand',side:'Side',shape:'Shape',
    infeed:'Infeed',radial:'Radial',flank:'Flank 29.5°',preset:'Standard',left:'← to the chuck',right:'→ away',rh:'Right',lh:'Left',convex:'Convex (dome)',concave:'Concave (cove)',ext:'External',int:'Internal'}},
  el:{tabs:{control:'CNC (G-code)',lathe:'Τόρνος',program:'G-code',h4:'Πλήκτρα H4',machine:'Μηχάνημα',params:'Παράμετροι μηχανής',settings:'Ρυθμίσεις'},
-  rpm:'Στροφές',rpmu:'σ.α.λ.',ang:'Τσοκ',chz:'0° εδώ',chzDone:'Γωνία τσοκ: 0° εδώ.',now:'Τώρα στο H4',start:'ΚΡΑΤΑ ΓΙΑ ΕΚΚΙΝΗΣΗ',running:'ΣΕ ΕΞΕΛΙΞΗ',
+  rpm:'Στροφές',rpmu:'σ.α.λ.',ang:'Τσοκ',chz:'0° εδώ',chzDone:'Γωνία τσοκ: 0° εδώ.',cs:{t:'C ως άτρακτος',go:'C ΕΚΚΙΝΗΣΗ',stop:'C ΣΤΟΠ',fwd:'εμπρός ⟳',back:'πίσω ⟲',lost:'Η γωνία του C δεν είναι ακριβής: Home All (ή νέο μηδέν C) πριν από πρόγραμμα με C.',ask:'Να γυρίσει το τσοκ με τον C στις {r} στροφές {d}; Το τσοκ πρέπει να είναι ελεύθερο να γυρίσει.'},now:'Τώρα στο H4',start:'ΚΡΑΤΑ ΓΙΑ ΕΚΚΙΝΗΣΗ',running:'ΣΕ ΕΞΕΛΙΞΗ',
   inch:'Η οθόνη τόρνου δουλεύει σε mm: γύρισε το H4 σε mm.',gcode:'Το H4 είναι σε G-code: διάλεξε λειτουργία επάνω για να γυρίσει σε τόρνο.',
   pass:'πέρασμα',passes:'περάσματα',ready:'έτοιμο',estimate:'στις',stopped:'χρόνος: βάλε μπρος την άτρακτο για να φανεί',
   ext:'Εξωτερικό',int:'Εσωτερικό',none:'—',stops:'Όρια ενεργά: {s} — τα βέλη σταματούν εκεί',syn:'Το Z περιμένει το τσοκ (SYN στο H4): γύρνα λίγο το τσοκ με το χέρι (το πολύ μία στροφή) και το Z ξανακινείται. Έτσι το H4 κρατά το σπείρωμα στη θέση του.',stopsClr:'Σβήσε όρια',jogShow:'Jog ▾',jogHide:'Jog ▴',legend:['κομμάτι','υλικό που φεύγει','Z0 και μήκη','διαδρομή κοπτικού'],sim:'Προσομοίωση',
@@ -1754,12 +1758,29 @@ function ltInfo(){if(!$('ltInfo')||!st.lathe)return;const L=ltT(),m=ltCur(),v=lt
 // the lathe operations do not use it)
 let chkRpm=false;try{chkRpm=localStorage.getItem('h4chuck')=='rpm'}catch(e){}
 function chkToggle(){chkRpm=!chkRpm;try{localStorage.setItem('h4chuck',chkRpm?'rpm':'deg')}catch(e){}if(st)ltShow()}
+// C as the spindle (firmware 1.63, app 1.82): C turns the chuck through its belt; the encoder counts it, so the feed
+// per turn and threads follow. The speed and direction are kept in this phone; START asks first, STOP always works.
+let csRpm=20,csDir=1;try{const v=JSON.parse(localStorage.getItem('h4cs')||'null');if(v){csRpm=+v.r||20;csDir=v.d<0?-1:1}}catch(e){}
+function csSave(){try{localStorage.setItem('h4cs',JSON.stringify({r:csRpm,d:csDir}))}catch(e){}}
+function csMax(){return st&&st.cs?+st.cs.max||60:60}
+function csStep(n){const r=csRpm,s=r<10?1:5;csRpm=Math.max(1,Math.min(csMax(),n>0?Math.floor(r/s)*s+s:Math.ceil(r/s)*s-s));if(csRpm<1)csRpm=1;csSave();if(st)ltShow();
+ if(st&&st.cs&&st.cs.on)post('/cspin?rpm='+(csDir*csRpm)).catch(e=>msg(T(e.message)))}
+function csDirToggle(){if(st&&st.cs&&st.cs.on)return;csDir=-csDir;csSave();if(st)ltShow()}
+async function csGo(){const L=ltT().cs;if(!st||!st.cs)return;
+ if(st.cs.on||st.cs.want){try{await post('/cspin?rpm=0')}catch(e){msg(T(e.message))}return}
+ if(!confirm(L.ask.replace('{r}',csRpm).replace('{d}',csDir>0?L.fwd:L.back)))return;
+ try{await post('/cspin?rpm='+(csDir*csRpm))}catch(e){msg(T(e.message))}}
+function csShow(L0){const b=$('ltCs');if(!b)return;const jb=$('jogBox');if(jb&&jb.classList.contains('lathe'))jb.classList.toggle('lc',!!(st.cs&&st.cActive));const cs=st.cs,ok=!!cs&&!!st.cActive&&st.gcodeMode===0;b.hidden=!ok;if(!ok)return;const L=L0.cs;
+ if(csRpm>csMax())csRpm=csMax();
+ $('ltCsL').textContent=L.t;$('ltCsV').textContent=(cs.on?Math.abs(+cs.rpm).toFixed(0)+'/':'')+csRpm;$('ltCsD').textContent=csDir>0?L.fwd:L.back;$('ltCsD').disabled=!!cs.on;
+ const g=$('ltCsGo'),run=!!(cs.on||cs.want);g.textContent=run?L.stop:L.go;g.classList.toggle('on',run);
+ $('ltCsN').textContent=cs.note?T(cs.note):(cs.lost?L.lost:'')}
 async function chkZero(){try{await post('/cmd?do=chuckzero');if(chkRpm)chkToggle();msg(ltT().chzDone)}catch(e){msg(e.message)}}
 function ltShow(){const L=ltT(),l=st.lathe;if(!l)return;const u=st.inch?'in':'mm';
  document.querySelectorAll('.ltop').forEach(b=>{b.classList.toggle('on',+b.dataset.m==st.mode);b.classList.toggle('sel',+b.dataset.m==ltCur());b.disabled=!!st.on});
  ltViewChanged();$('ltXv').textContent=ltXn(st.x).toFixed(3);$('ltXu').textContent=['Ø ','R ',''][ltXv()]+u;$('ltZv').textContent=ltZs(st.z).toFixed(3);$('ltZu').textContent=u;
  // the chuck: its angle from the 0 set with the 0 button (the spindle encoder), or its speed - a tap on it switches
- $('ltAngL').textContent=L.ang;
+ $('ltAngL').textContent=L.ang;csShow(L);
  ltPut('ltAng',chkRpm?st.rpm+'<small>'+L.rpmu+'</small>':(+(st.chuck!=null?st.chuck:l.ang)).toFixed(1)+'<small>°</small>');
  const f=v=>v==null?L.none:(+v).toFixed(3),m=st.mode;
  const now=[L.m[m]||m,(m==7?'P ':'')+Math.abs(l.pitch).toFixed(3)+(l.pitch<0?' ←':''),[4,5,6,7,8].includes(m)?l.passes+' '+L.passes:'',m==7&&l.starts>1?l.starts+'×':'',m==3?'k '+(+l.cone).toFixed(5):'',

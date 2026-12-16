@@ -191,6 +191,7 @@ char machineConfigProblem[160] = "";
 bool gcRevX = false, gcRevZ = false;
 int gcSign(Axis* a) { return (a == &x && gcRevX) || (a == &z && gcRevZ) ? -1 : 1; }
 
+void cSpinAngleKnown() {}  // cspin.ino (firmware 1.63): C's angle is exact again after Home All
 #include "../homing.ino"
 
 // ------------------------------------------------------------------ scenarios

@@ -456,6 +456,7 @@ void homingRun() {
   if (ok && a1.active) {
     a1.machineOffset = -a1.pos; // C: machine 0 where it stands
     a1.homed = true;
+    cSpinAngleKnown();  // after C turned as the spindle (cspin.ino)
   }
   homingActive = false;
   if (ok) {

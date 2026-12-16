@@ -330,7 +330,9 @@ def homing_checks():
     tz = BACKLASH["Z"] / SPM["Z"] + 0.01
     check(abs(sx - (-17.322)) <= tx and abs(sz - 10) <= tz,
           "the switch points: X %.4f (HOME_OFFSET -17.322 +- %.3f), Z %.4f (10 +- %.3f)" % (sx, tx, sz, tz))
-    # a program may start now, and a G0 X5 goes there (the planner was given the axes' positions after homing)
+    # a program may start now, and a G0 X5 goes there (the planner was given the axes' positions after homing); first,
+    # as the app, until the H4 is idle: for 50 ms after its last step an axis counts as moving and MDI is refused
+    wait_idle()
     code, text = mdi("G53 G0 X5")
     wait_idle()
     st = status()
@@ -412,7 +414,8 @@ def lathe_jog_checks():
           % (z0, z1, s.get("gcodeMode")))
     code, text = post("/jog", x="0", z="0", c="600")
     post("/jog", x="0", z="0", c="0")
-    check(code == 409 and "lathe" in text, "C in a lathe mode: refused (%d %s)" % (code, text.strip()[:50]))
+    # firmware 1.63: C moves in the lathe modes too, when it is connected (here it is not)
+    check(code == 409 and "not connected" in text, "C in a lathe mode, C not connected: refused (%d %s)" % (code, text.strip()[:50]))
     post("/cmd", **{"do": "gcode"})
     time.sleep(0.3)
 

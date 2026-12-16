@@ -63,6 +63,8 @@ const MachineConfigItem MACHINE_CONFIG[] = {
   {"aRest", 'b', (void*)&NEEDS_REST_A1, 0, 1, "A1 axis (C)", "Disable the driver when stopped (open loop)", ""},
   {"aTravel", 'l', (void*)&MAX_TRAVEL_MM_A1, 1, 1000000, "A1 axis (C)", "Longest manual travel (mm or degrees)", ""},
   {"aBl", 'l', (void*)&BACKLASH_DU_A1, 0, 100000, "A1 axis (C)", "Backlash", "du"},
+  {"cSpMax", 'f', (void*)&C_SPIN_MAX_RPM, 1, 1000, "A1 axis (C)", "C as the spindle (lathe modes): highest rpm of the chuck", ""},
+  {"cSpRev", 'b', (void*)&C_SPIN_REVERSE, 0, 1, "A1 axis (C)", "C as the spindle: forward (the encoder counts up) is C-", ""},
 
   {"p1Use", 'b', (void*)&PULSE_1_USE, 0, 1, "Handwheels", "Handwheel on terminal A1", ""},
   {"p1Axis", 'a', (void*)&PULSE_1_AXIS, 0, 0, "Handwheels", "Handwheel A1 moves", ""},

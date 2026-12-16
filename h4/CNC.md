@@ -159,6 +159,25 @@ the axis went on moving long after the operator had stopped. The app's declared 
 after a restart or a Home All of Z (the H4's machine frame, where the app kept it, is set anew then): it was drawn,
 and checked against the jaws, far from where it is.
 
+### C as the spindle in the lathe modes (firmware 1.63, app 1.82)
+
+When the chuck is turned by the C stepper through a belt, the lathe modes can turn it with C instead of the spindle
+motor (small jobs, low speed, the belt stays on). The app's Lathe screen has a row **C as spindle**: the speed in rpm
+of the chuck (− / +), forward ⟳ or backward ⟲, and **C START** (asks first) / **C STOP**. Forward is C+; the setting
+"C as the spindle: forward is C−" (`cSpRev`) turns it round. The spindle encoder counts the chuck as before, so the
+gearbox, the feed per turn and the threads follow it; after one second at speed the H4 checks that the encoder counts
+up when C turns forward and writes a note (`/status` `cs.note`, `/events`) if it counts the other way or hardly at all.
+
+The step pulses come from the ESP32's LED PWM hardware, not from loop() or the step interrupt: an even pulse train with
+no CPU time, so C may turn faster here than in GCODE mode (the step interrupt's 40000 steps / s), without changing
+the driver's microsteps. The highest speed is the setting "C as the spindle (lathe modes): highest rpm of the chuck"
+(`cSpMax`, default 100); the speed ramps with C's acceleration. While C turns: the GCODE mode, Axes OFF and C's jog are
+refused; STOP, the H4's OFF key and C STOP bring it down to a stop; an emergency stop ends the pulses at once. C's
+position is not counted while it turns, so afterwards its angle is marked as not exact (`cs.lost`) until Home All.
+
+C also jogs in the lathe modes now (the app's jog box: steps in degrees, and held in pieces of 150 ms), as Z and X.
+`POST /cspin?rpm=R` (+ forward, − backward, 0 stop); `/status` `"cs":{"on","want","rpm","max","lost","note"}`.
+
 ### The web page after an emergency stop (firmware 1.38)
 
 After an emergency stop (driver alarm / E-stop contact, a position outside the machine ...) the H4's web server

@@ -125,7 +125,7 @@ String currentProgramName() {
 }
 
 bool motionActive() {
-  return cncRunActive() || isOn || stepperIsRunning(&x) || stepperIsRunning(&z) || stepperIsRunning(&a1);
+  return cncRunActive() || isOn || stepperIsRunning(&x) || stepperIsRunning(&z) || stepperIsRunning(&a1) || cSpinActive();
 }
 
 bool refuseWhileRunning() {
@@ -369,9 +369,10 @@ String statusJson() {
   json += ",\"held\":" + String(heldKey);
   json += ",\"syn\":" + String(spindlePosSync != 0 ? 1 : 0);  // 1.56: Z waits for the spindle (SYN on the H4 screen)
   // 1.62: a manual move of Z or X runs (keys, jog step, held jog): the app sends its next jog step only after it
-  bool jogging = appStepReq[0] != 0 || appStepReq[1] != 0 || z.movingManually || x.movingManually ||
+  bool jogging = appStepReq[0] != 0 || appStepReq[1] != 0 || appStepReq[2] != 0 || z.movingManually || x.movingManually || a1.movingManually ||
       (mode != MODE_GCODE && !isOn && (z.pendingPos != 0 || x.pendingPos != 0));
   json += ",\"jog\":" + String(jogging ? 1 : 0);
+  json += ",\"cs\":" + cSpinJson();  // 1.63: C as the spindle in the lathe modes (cspin.ino)
   json += ",\"mdi\":" + String(gcodeProgramData == mdiProgram && cncRunActive() ? 1 : 0);
   json += ",\"in\":" + String((int)inRaw);
   json += ",\"act\":[" + String(inHomeX ? 1 : 0) + "," + String(inHomeZ ? 1 : 0) + "," + String(inAlarm ? 1 : 0) + "]";
@@ -565,6 +566,7 @@ void handleCommand() {
     homingAbort = true;
     homingRequest = false;
     if (!isOn && !cncBusy()) haltManualMoves(); // a move of the H4 keys or of the page's safe approach
+    cSpinStop(); // firmware 1.63: C turning as the spindle slows down to a stop
     setIsOnFromTask(false); // decelerates along the path, then drops the rest (GCODE mode)
     cncUserHold = false;
     server.send(200, "text/plain", "Stopping");
@@ -668,6 +670,10 @@ void handleCommand() {
   } else if (what == "gcode") {  // the app's GCODE button: the H4 into GCODE mode, as its own keys do
     if (emergencyStop != ESTOP_NONE) {  // 1.61: the real reason, not "Could not switch to GCODE mode"
       server.send(409, "text/plain", "Emergency stop: restart the controller.");
+      return;
+    }
+    if (cSpinActive()) {  // 1.63: C turns as the spindle (cspin.ino)
+      server.send(409, "text/plain", "C turns as the spindle: C STOP first.");
       return;
     }
     if (isOn || cncBusy() || homingActive || motionActive()) {
@@ -1031,6 +1037,21 @@ void appKeysRelease() {
 const char* latheJogFromApp(float vx, float vz, float vc) {
   if (!isfinite(vx)) vx = 0;
   if (!isfinite(vz)) vz = 0;
+  if (!isfinite(vc)) vc = 0;
+  // firmware 1.63: C held in a lathe mode (Cont, the gamepad): pieces of 150 ms of motion at the app's speed
+  // (degrees / min), the next one when the last has ended; it stops at most 150 ms after the app lets go
+  if (vc != 0 && vx == 0 && vz == 0) {
+    if (!a1.active) return "C is not connected (Machine settings: A1 axis).";
+    if (a1.disabled) return "C is switched off (Axes ON first).";
+    if (cSpinActive()) return "C turns as the spindle: C STOP first.";
+    if (isOn) return "The H4 is ON: switch it OFF (or STOP) to jog";
+    if (appStepReq[2] == 0 && !a1.movingManually && a1.pendingPos == 0) {
+      float spd = min(fabsf(vc) / 60.0f * axisStepsPerMm(&a1), float(a1.speedManualMove));  // steps / s
+      appStepSpeed[2] = max(1L, lround(spd));
+      appStepReq[2] = (vc > 0 ? 1 : -1) * max(1L, lround(spd * 0.15f)) * gcSign(&a1);
+    }
+    return NULL;
+  }
   // the app's directions are GCODE's (GCODE_REV_*: the other way than the H4's own): the same way on the machine
   vx *= gcSign(&x);
   vz *= gcSign(&z);
@@ -1043,7 +1064,7 @@ const char* latheJogFromApp(float vx, float vz, float vc) {
   long spX = isOn ? 0 : max(1L, lround(fabsf(vx) * k / 60.0f * axisStepsPerMm(&x)));
   bool ok = appKeySet(&appKeyZ, codeZ, 1, spZ) && appKeySet(&appKeyX, codeX, 0, spX);
   if (!ok) return "Busy";
-  return codeZ == 0 && codeX == 0 && vc != 0 && isfinite(vc) ? "C does not move in the lathe modes: choose GCODE first" : NULL;
+  return NULL;  // C with Z or X at once: only Z and X move (1.63)
 }
 
 // app 1.77: one step of the jog box in a lathe mode (its step buttons and wheel): axis x | z, d in the app's units and
@@ -1063,9 +1084,15 @@ void handleJogStep() {
     return;
   }
   String ax = server.arg("axis");
-  Axis* a = ax == "x" ? &x : (ax == "z" ? &z : NULL);
+  // firmware 1.63: C too, in degrees (not while it turns as the spindle)
+  Axis* a = ax == "x" ? &x : (ax == "z" ? &z : (ax == "c" ? &a1 : NULL));
   if (a == NULL) {
-    server.send(400, "text/plain", ax == "c" ? "C does not move in the lathe modes: choose GCODE first" : "Bad axis");
+    server.send(400, "text/plain", "Bad axis");
+    return;
+  }
+  if (a == &a1 && (!a1.active || a1.disabled || cSpinActive())) {
+    server.send(409, "text/plain", !a1.active ? "C is not connected (Machine settings: A1 axis)." :
+        (a1.disabled ? "C is switched off (Axes ON first)." : "C turns as the spindle: C STOP first."));
     return;
   }
   if (spindlePosSync != 0 && a == getPitchAxis()) {
@@ -1077,8 +1104,8 @@ void handleJogStep() {
     server.send(400, "text/plain", "Bad step or speed");
     return;
   }
-  double k = measure == MEASURE_METRIC ? 1.0 : 25.4;  // in mm
-  int i = a == &x ? 0 : 1;
+  double k = measure == MEASURE_METRIC || a == &a1 ? 1.0 : 25.4;  // in mm (C: degrees)
+  int i = appAxisIndex(a);
   // Firmware 1.62: one step at a time. Before, a step asked while the last one still ran was added to it (+=): taps
   // and wheel detents queued up and the axis went on moving long after the operator had stopped (Marios's H4,
   // 2026-12-16: "Z goes on slowly by itself and does not answer"). The app waits for "jog":0 in /status and sends again.
@@ -1089,6 +1116,22 @@ void handleJogStep() {
   appStepSpeed[i] = max(1L, lround(f * k / 60.0 * axisStepsPerMm(a)));
   appStepReq[i] = lround(d * k * axisStepsPerMm(a)) * gcSign(a);  // the app's (GCODE's) direction -> the H4's
   server.send(200, "text/plain", "ok");
+}
+
+// firmware 1.63: C as the spindle in the lathe modes (cspin.ino). rpm: the chuck's turns per minute, + forward
+// (the spindle's direction), - backward, 0 stop (always taken).
+void handleCSpin() {
+  double rpm = 0;
+  if (!webNumber(server.arg("rpm"), -10000, 10000, &rpm)) {
+    server.send(400, "text/plain", "Bad rpm");
+    return;
+  }
+  const char* refused = cSpinRequest((float)rpm);
+  if (refused != NULL) {
+    server.send(409, "text/plain", refused);
+    return;
+  }
+  server.send(200, "text/plain", rpm == 0 ? "C stopping" : "C turning");
 }
 
 const char* jogFromApp(float vx, float vz, float vc) {
@@ -1481,6 +1524,7 @@ void taskWifi(void* param) {
   server.on("/cmd", HTTP_POST, handleCommand);
   server.on("/key", HTTP_POST, handleKey);
   server.on("/jogstep", HTTP_POST, handleJogStep);
+  server.on("/cspin", HTTP_POST, handleCSpin);
   server.on("/jog", HTTP_POST, handleJog);
   server.on("/wifi", HTTP_GET, handleWifiGet);
   server.on("/wifi", HTTP_POST, handleWifiSave);
