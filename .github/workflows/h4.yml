@@ -20,6 +20,7 @@ jobs:
         run: sh h4/test/record.sh
       - name: The whole firmware on the PC (test/h4sim, 32 bits as the ESP32), through its web API, and its lathe modes
         run: |
+          sudo apt-get update
           sudo apt-get install -y --no-install-recommends g++-multilib
           python3 h4/test/h4sim/scenario_test.py /tmp/h4sim 18180
           python3 h4/test/h4sim/lathe_test.py /tmp/h4sim 18680
@@ -40,6 +41,7 @@ jobs:
           node-version: 22
       - name: Playwright and its Chromium, a 32-bit compiler
         run: |
+          sudo apt-get update
           sudo apt-get install -y --no-install-recommends g++-multilib
           npm install --no-save --prefix /tmp/pw playwright@1.63.0 acorn@8.14.0
           /tmp/pw/node_modules/.bin/playwright install --with-deps chromium
