@@ -178,6 +178,11 @@ void eventsFlush() {
   f.close();
 }
 
+// firmware 1.61: after an emergency stop (h4.ino taskDisplay), where nothing moves any more and safetyLoop() has ended
+void eventsFlushNow() {
+  if (eventsFsReady) eventsFlush();
+}
+
 // From taskDisplay, often.
 void safetyLoop() {
   bool moving = motionActive();

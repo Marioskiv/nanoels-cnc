@@ -141,6 +141,17 @@ search is now given in pieces of half the longest move, the target moving on ahe
 between them; every other move keeps the protection. Found with the H4 on a PC; `homing_test.cpp` now has the main
 loop's check too (41 of its 91 checks fail on 1.37).
 
+### Lathe stops and manual moves (firmware 1.61)
+
+The H4 is a hybrid: manual lathe and CNC. At every start it now has no lathe stops (the stops set with its keys or the
+app's Lathe screen); before, they came back from the last session, although the axes may have been moved since.
+An axis that stands outside its stops (Home All and programs do not know them) moves freely back towards them with the
+keys, the handwheel and the app's jog, by the step asked for, and not further out. The original H4 sent it straight to
+the stop at the first key press: one move of the whole distance (250 mm on a real H4), more than the axis's travel,
+and the H4 ended in the emergency stop "Requested position outside machine" after every start. No manual move asks
+for more than 90 % of the travel at once. Every emergency stop is now written to the lasting log (`/events`), for
+this one with the axis, the distance and the mode.
+
 ### The web page after an emergency stop (firmware 1.38)
 
 After an emergency stop (driver alarm / E-stop contact, a position outside the machine ...) the H4's web server
