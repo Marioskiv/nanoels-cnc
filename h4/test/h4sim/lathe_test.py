@@ -208,6 +208,71 @@ def run_checks():
     jog_queue_checks()
     encoder_reverse_checks()  # restarts the H4 twice
     stops_after_restart_checks()  # restarts the H4
+    c_spindle_checks()  # restarts the H4 (C connected)
+
+
+def c_spindle_checks():
+    """Firmware 1.63 (Marios: in the lathe modes C turns the chuck as the spindle, through its belt, and C jogs): the
+    chuck is driven by the A1 motor here (/spindle?cfollow), the encoder follows it. C turns at the asked rpm from the
+    LEDC pulse generator, the gearbox follows the encoder (Z = turns x pitch), GCODE mode and C jog are refused while it
+    turns, STOP brings it down to a stop, afterwards C's angle is marked as not exact; C's jog step in a lathe mode."""
+    code = set_config(aAct=1, cSpMax=60)
+    cfg = {i["k"]: i["v"] for i in __import__("json").loads(T.http(T.B + "/config")[1])["items"]}
+    spt = float(cfg["aSteps"]) * 3600000.0 / float(cfg["aScrew"])   # C steps per chuck turn
+    check(code == 200 and T.status()["cs"]["on"] == 0, "C connected, C as the spindle off (C steps per turn %.0f)" % spt)
+    T.ctl("/spindle", cfollow=spt)
+    # C jog step in a lathe mode: 10 degrees
+    lathe(mode=0, pitch=0, zl="", zr="", xl="", xr="")
+    a0 = T.sim()["motors"]["A1"]
+    c1, t1 = T.post("/jogstep", axis="c", d=10, f=3000)
+    end = time.time() + 5
+    time.sleep(0.3)
+    while T.status().get("jog") and time.time() < end:
+        time.sleep(0.1)
+    da = T.sim()["motors"]["A1"] - a0
+    check(c1 == 200 and abs(abs(da) - spt / 36) <= 2, "C jog step 10 deg in a lathe mode: %d steps (%.0f) %s" % (da, spt / 36, t1))
+    # the gearbox at 1 mm per turn, ON, with C turning the chuck at 20 rpm for 6 s
+    setup(mode=0, pitch=1.0)
+    lathe(do="start")
+    time.sleep(0.5)
+    s0, m0 = T.sim(), T.sim()["motors"]
+    code_s, text_s = T.post("/cspin", rpm=20)
+    time.sleep(2.0)
+    st = T.status()
+    g_code, g_text = T.post("/cmd", **{"do": "gcode"})
+    j_code, _ = T.post("/jogstep", axis="c", d=1, f=100)
+    check(code_s == 200 and st["cs"]["on"] == 1 and abs(st["cs"]["rpm"] - 20) < 0.5 and g_code == 409 and j_code == 409,
+          "C as the spindle: %s, at %.1f rpm (20), GCODE mode refused (%s), C jog refused" % (text_s, st["cs"]["rpm"], g_text))
+    m1, t1ms = T.sim()["motors"], T.sim()["ms"]
+    time.sleep(3.0)
+    m2, t2ms = T.sim()["motors"], T.sim()["ms"]
+    rpm = (m2["A1"] - m1["A1"]) / spt / ((t2ms - t1ms) / 60000.0)
+    check(abs(rpm - 20) < 0.6, "C turned the chuck at %.2f rpm (20) - measured from its step pin" % rpm)
+    T.post("/cspin", rpm=0)
+    end = time.time() + 6
+    while T.status()["cs"]["on"] and time.time() < end:
+        time.sleep(0.1)
+    time.sleep(0.5)
+    m3, s3 = T.sim()["motors"], T.sim()
+    turns = (s3["spindleCounts"] - s0["spindleCounts"]) / COUNTS
+    dz = abs(m3["Z"] - m0["Z"]) / T.SPM["Z"]
+    st = T.status()
+    check(turns > 1.0 and abs(dz - turns * 1.0) < 0.02 * turns + 0.02,
+          "the gearbox followed the chuck turned by C: %.3f turns, Z %.3f mm (1 mm per turn)" % (turns, dz))
+    check(st["cs"]["on"] == 0 and st["cs"]["lost"] == 1 and T.sim()["ledcHz"] == 0 and "other way" not in st["cs"]["note"],
+          "C STOP: down to a stop, no more pulses, C's angle marked not exact (lost %s), note '%s'" % (st["cs"]["lost"], st["cs"]["note"]))
+    # STOP of the app stops C too; the H4 at OFF after it
+    T.post("/cspin", rpm=-15)
+    time.sleep(1.5)
+    on1 = T.status()["cs"]["on"]
+    T.post("/cmd", **{"do": "stop"})
+    end = time.time() + 6
+    while T.status()["cs"]["on"] and time.time() < end:
+        time.sleep(0.1)
+    st = T.status()
+    check(on1 == 1 and st["cs"]["on"] == 0 and not st["on"], "STOP stops C turning backward as the spindle too (on %d -> %d)" % (on1, st["cs"]["on"]))
+    check(T.post("/cspin", rpm=61)[0] == 409, "C as the spindle: faster than cSpMax (60) refused")
+    T.ctl("/spindle", cfollow=0)
 
 
 def outside_stops_checks():
@@ -352,7 +417,8 @@ def lathe_jog_checks():
     moved = T.sim()["motors"]["Z"] - m0
     check(code_s == 200 and abs(abs(moved) - T.SPM["Z"]) <= 1, "jog box step Z-1 in a lathe mode: the Z motor moved %d steps (%d per mm)"
           % (moved, T.SPM["Z"]))
-    check(T.post("/jogstep", axis="c", d=1, f=400)[0] == 400, "jog box step on C in a lathe mode: refused (no C in the lathe)")
+    code_c, text_c = T.post("/jogstep", axis="c", d=1, f=400)
+    check(code_c == 409 and "not connected" in text_c, "jog box step on C in a lathe mode, C not connected: refused (%s)" % text_c)
     z0 = T.status()["z"]
     end = time.time() + 2.0
     while time.time() < end:                  # held as the app's Cont button / the gamepad: 300 mm/min

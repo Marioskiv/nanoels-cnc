@@ -66,6 +66,9 @@ bool NEEDS_REST_A1 = false; // Set to false for closed-loop drivers. Open-loop: 
 long MAX_TRAVEL_MM_A1 = 360; // Probably doesn't make sense to ask the dividin head to travel multiple turns.
 long BACKLASH_DU_A1 = 0; // Assuming no backlash on the worm gear
 const char NAME_A1 = 'C'; // Text shown on screen before axis position value, GCode axis name
+// C as the spindle in the lathe modes (cspin.ino, firmware 1.63)
+float C_SPIN_MAX_RPM = 100; // the highest chuck rpm when C turns the chuck as the spindle (setting cSpMax)
+bool C_SPIN_REVERSE = false; // forward (the spindle's direction: the encoder counts up) is C- (setting cSpRev)
 
 // Manual handwheels on A1 and A2. Ignore if you don't have them installed.
 bool PULSE_1_USE = false; // Whether there's a pulse generator connected on A11-A13 to be used for movement.
@@ -181,7 +184,7 @@ const bool WIFI_ENABLED = true; // web page on the controller: G-code files, sta
 #define SOFTWARE_VERSION 12
 // Version of this CNC fork's firmware: the app compares it with the newest "firmware-v..." release on GitHub.
 // Raise it with every firmware change that is released.
-#define FW_VERSION "1.62"
+#define FW_VERSION "1.63"
 
 // To be changed whenever a different PCB / encoder / stepper / ... design is used.
 #define HARDWARE_VERSION 4
@@ -1460,12 +1463,12 @@ long gcodeHoldSpeed(Axis* a) {
 // H4's own manual moves (nothing of G-code). Held (Cont, the gamepad): the H4's arrow key held down at the app's
 // speed, in pieces of 50 ms of motion so it stops soon after the release. A step (the step buttons, the wheel): one
 // move of that length at the app's speed (/jogstep). Both stop at the H4's stops and the soft limits as the keys do.
-volatile long appHoldSpeed[2] = {0, 0};  // [0] X, [1] Z: steps / s while the app holds an arrow; 0 = not the app
-volatile long appStepReq[2] = {0, 0};    // steps still to move, in the H4's own direction
-volatile long appStepSpeed[2] = {0, 0};  // steps / s for them
+volatile long appHoldSpeed[3] = {0, 0, 0};  // [0] X, [1] Z, [2] C: steps / s while the app holds an arrow; 0 = not the app
+volatile long appStepReq[3] = {0, 0, 0};    // steps still to move, in the H4's own direction (C: firmware 1.63)
+volatile long appStepSpeed[3] = {0, 0, 0};  // steps / s for them
 
 int appAxisIndex(Axis* a) {
-  return a == &x ? 0 : (a == &z ? 1 : -1);
+  return a == &x ? 0 : (a == &z ? 1 : (a == &a1 ? 2 : -1));
 }
 
 long appHold(Axis* a) {
@@ -1503,8 +1506,9 @@ void appStepMove(Axis* a) {
   int i = appAxisIndex(a);
   long d = appStepReq[i];
   appStepReq[i] = 0;
-  // as the keys: nothing while ON, nor while the pitch axis waits for the spindle (SYN)
+  // as the keys: nothing while ON, nor while the pitch axis waits for the spindle (SYN); C not while it turns as the spindle
   if (d == 0 || isOn || mode == MODE_GCODE || emergencyStop != ESTOP_NONE || (spindlePosSync != 0 && a == getPitchAxis())) return;
+  if (a == &a1 && (cSpinActive() || a1.disabled || !a1.active)) return;
   long posCopy = a->pos + a->pendingPos;
   long delta = jogClampToStops(a, posCopy, d);  // the stops as the keys (1.61), at most 90 % of the travel
   delta = cncClampJog(a, posCopy, delta);       // soft limits, not further into a pressed home switch
@@ -1747,6 +1751,11 @@ void taskMoveX(void *param) {
 
 void taskMoveA1(void *param) {
   while (emergencyStop == ESTOP_NONE) {
+    cSpinService();  // C as the spindle in the lathe modes (cspin.ino, firmware 1.63)
+    if (appStepReq[2] != 0) {  // the app's jog step of C in a lathe mode (firmware 1.63)
+      appStepMove(&a1);
+      continue;
+    }
     bool plus = buttonTurnPressed;
     bool minus = buttonGearsPressed;
     if (mode != MODE_A1 || (!plus && !minus)) {
@@ -3319,6 +3328,7 @@ void taskAttachInterrupts(void *param) {
 }
 
 void setEmergencyStop(int kind) {
+  cSpinHalt();  // C as the spindle: no more pulses at once (cspin.ino)
   // firmware 1.61: every emergency stop in the lasting log (ESTOP_POS writes its own line with the axis and distance)
   if (kind == ESTOP_KEY) cncLog("EMERGENCY STOP: a key was down at power-up");
   else if (kind == ESTOP_MARK_ORIGIN) cncLog("EMERGENCY STOP: unable to mark origin");
@@ -3735,6 +3745,13 @@ void setModeFromLoop(int value) {
   if (mode == value) {
     return;
   }
+  // firmware 1.63: while C turns as the spindle (cspin.ino) no mode where C moves otherwise; it slows down to a stop,
+  // the key can be pressed again then
+  if (cSpinActive() && (value == MODE_GCODE || value == MODE_A1 || value == MODE_ASYNC)) {
+    cSpinStop();
+    beep();
+    return;
+  }
   if (isOn) {
     setIsOnFromLoop(false);
   }
@@ -3882,6 +3899,7 @@ void beep() {
 
 void buttonOnOffPress(bool on) {
   resetMillis = millis();
+  if (!on) cSpinStop();  // firmware 1.63: OFF also stops C turning as the spindle (cspin.ino)
   bool missingZStops = needZStops() && (z.leftStop == LONG_MAX || z.rightStop == LONG_MIN);
   if (on && isPassMode() && (missingZStops || x.leftStop == LONG_MAX || x.rightStop == LONG_MIN)) {
     beep();
