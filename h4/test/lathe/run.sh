@@ -17,6 +17,7 @@ node cone.js "$OUT/page.html" # taper by angle, chamfer
 node draw.js "$OUT/page.html" # half section and tool shapes
 node nodef.js "$OUT/page.html" # empty forms, start mark
 node zface.js "$OUT/page.html" # Z from the face, Part first, drawing at a fixed scale
+node frame.js "$OUT/page.html" # the part after a restart / Home All, the jog box queue
 node gamepad.js "$OUT/page.html" # gamepad map: alone / with the safety button, refusals, fake pad
 node lang.js "$OUT/page.html" # every screen in Greek / English, switching back and forth
 node settings.js "$OUT/page.html" # Settings: whole pages that scroll, App log

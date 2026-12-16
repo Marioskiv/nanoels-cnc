@@ -639,7 +639,7 @@ function screenFollowMode(){if(st.gcodeMode===undefined)return;const g=st.gcodeM
  modeSeen=g}
 // firmware 1.52: this start stored the machine's own values (a firmware built with my_machine.h, the LinuxCNC .ini)
 let cfgMySaid=false;function cfgMyShow(){if(!st.cfgMy||cfgMySaid)return;cfgMySaid=true;msg(T('The machine parameters of this firmware (my_machine.h, from LinuxCNC) were stored in the H4.'));if(cfg)loadCfg()}
-function show(){cfgMyShow();cfgErrShow();screenFollowMode();fwWaitShow(1);hxHelpShow();const u=st.inch?' in':' mm';resumeTrack();restartShow();apiCheck();hAxesShow();verShow();diagShow(st.diag);ctlShow();if(curTab=='lathe')ltShow();if(st.fw)$('fwVer').textContent=st.fw;
+function show(){try{partFrameCheck()}catch(e){}cfgMyShow();cfgErrShow();screenFollowMode();fwWaitShow(1);hxHelpShow();const u=st.inch?' in':' mm';resumeTrack();restartShow();apiCheck();hAxesShow();verShow();diagShow(st.diag);ctlShow();if(curTab=='lathe')ltShow();if(st.fw)$('fwVer').textContent=st.fw;
  if(st.benchN!==undefined){if(benchSeen>=0&&st.benchN!=benchSeen)msg(st.bench);benchSeen=st.benchN}if(st.fo!==undefined){$('fo').textContent=st.fo+(st.ovrOff?' (M49: not applied)':'');$('ro').textContent=st.ro+(st.ovrOff?' (M49: not applied)':'')}
  $('x').textContent=st.x.toFixed(3)+u;$('z').textContent=st.z.toFixed(3)+u;$('c').textContent=st.cActive?st.c.toFixed(3)+'°':'-';
  $('info').textContent='Feed '+st.feed+' /min · spindle '+st.rpm+' rpm · step buffer empties: '+st.underruns+(st.estop?' · EMERGENCY STOP':'')+(st.gcodeMode?'':' · the H4 is not in GCODE mode');
@@ -1272,13 +1272,15 @@ function ctlJogShow(){const wheel=sc.jog=='wheel',list=wheel?STEPS:STEPS.concat(
  $('wStep').textContent=jogStep=='cont'?'':'±'+(+jogStep).toFixed(3)+u;
  $('padC').innerHTML=jogStep=='cont'?'hold to<br>move':'step<br>'+jogStep+su}
 function setStep(v){jogStep=v=='cont'?'cont':+v;try{localStorage.setItem('h4step',jogStep)}catch(e){}ctlJogShow()}
-function jogDetent(n){if(!jogOk())return;jogPending+=n;jogSend()}
+// at most 5 steps wait (firmware 1.62, app 1.81): a wheel turned on, or taps while the axis still moves, do not queue a
+// long way that goes on after the operator has stopped
+function jogDetent(n){if(!jogOk())return;jogPending=Math.max(-5,Math.min(5,jogPending+n));jogSend()}
 // one jog move at a time: the next one goes when a status read after it shows the machine idle again
-async function jogSend(){if(jogBusy||!jogPending||st.running||polls<jogPoll+2)return;const d=+(jogPending*jogStep).toFixed(4);jogPending=0;jogBusy=true;
+async function jogSend(){if(jogBusy||!jogPending||st.running||st.jog||polls<jogPoll+2)return;const d=+(jogPending*jogStep).toFixed(4),n=jogPending;jogPending=0;jogBusy=true;
  const f=jogAxis=='C'?gp.n*gp.c:gp.n;
  try{if(st.gcodeMode===0){if(jogAxis=='C')throw new Error(T('C does not move in the lathe modes: choose GCODE first'));
    await post('/jogstep?'+new URLSearchParams({axis:jogAxis.toLowerCase(),d,f}))}  // lathe: the H4's own move, no G-code
-  else await post('/mdi',new URLSearchParams({line:'G91 G1 '+jogAxis+d+' F'+f}))}catch(e){msg(T(e.message));jogPending=0}
+  else await post('/mdi',new URLSearchParams({line:'G91 G1 '+jogAxis+d+' F'+f}))}catch(e){if(e.message=='Busy')jogPending=Math.max(-5,Math.min(5,jogPending+n));else{msg(T(e.message));jogPending=0}}
  jogPoll=polls;jogBusy=false}
 setInterval(jogSend,150);
 // Jog buttons: a tap is one step on that axis; with Cont the axis moves while the button is held (as the gamepad:
@@ -1869,6 +1871,15 @@ const PSTEP=0.1,PJAW=2;let ltPart=null;try{ltPart=JSON.parse(localStorage.getIte
 function partSave(){try{localStorage.setItem('h4part',JSON.stringify(ltPart))}catch(e){}}
 const partOff=()=>st.lathe&&st.lathe.zm!=null?st.z-st.lathe.zm:0;            // display Z minus machine Z
 const partZ=i=>ltPart.z0+i*PSTEP+partOff(),partJaw=()=>ltPart?partZ(ltPart.ro.length-1):null;
+// App 1.81: the H4's machine frame (st.lathe.zm) is not kept over a restart, and Home All sets it anew: a part kept in
+// it was then drawn (and checked against the jaws) far from where it is - Marios's H4, 2026-12-16: the part 165 mm
+// away from Z0 and "This reaches the jaws (-117.1 mm left)". After a restart or a Home All the part is put back with
+// its face at Z0 (what the operator touched last), its outline and cuts kept.
+let partHomed=null;
+function partFrameCheck(){if(!ltPart||!st.lathe||st.lathe.zm==null)return;const h=String(st.homed&&st.homed[1]);
+ const homedNow=partHomed!==null&&partHomed!==h&&h=='1';partHomed=h;
+ if(ltPart.boot===st.boot&&!homedNow)return;
+ ltPart.z0=0-partOff();ltPart.boot=st.boot;partSave()}
 function partNew(d,len,bore){const n=Math.max(2,Math.round(len/PSTEP)+1);
  ltPart={d,len,bore,boot:st.boot,z0:0-partOff(),ro:Array(n).fill(d/2),ri:Array(n).fill(bore/2),thr:[],cut:0};partSave();gdEvent('part',true,false)}
 // largest outside radius over a Z range (display, H4 frame), or null when the range misses the part

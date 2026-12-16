@@ -205,6 +205,7 @@ def run_checks():
           "turning: Z stayed between the stops 0 and -8 (%.3f .. %.3f mm, backlash %.2f)" % (zmin, zmax, bl))
     lathe_jog_checks()  # last: its moves leave Z's backlash taken the other way
     outside_stops_checks()
+    jog_queue_checks()
     encoder_reverse_checks()  # restarts the H4 twice
     stops_after_restart_checks()  # restarts the H4
 
@@ -240,6 +241,26 @@ def outside_stops_checks():
     check(abs(moved - 1.0) < 0.02 and T.status()["estop"] == 0,
           "outside the stops: of the jog box steps +1 and -1 only the one towards the stops moves Z (%.3f mm)" % moved)
     lathe(zl="", zr="", xl="", xr="")
+
+
+def jog_queue_checks():
+    """Firmware 1.62 (Marios's H4, 2026-12-16: "Z goes on slowly by itself and does not answer"): a jog box step asked
+    while the last one still runs is refused ("Busy") instead of being added to it, and /status says a jog runs."""
+    lathe(mode=0, pitch=0, zl="", zr="", xl="", xr="")
+    time.sleep(0.3)
+    z0 = T.status()["z"]
+    c1, _ = T.post("/jogstep", axis="z", d=5, f=300)      # 5 mm at 5 mm/s: about a second
+    c2, t2 = T.post("/jogstep", axis="z", d=5, f=300)     # at once again: refused, not queued
+    busy = T.status().get("jog")
+    end = time.time() + 5
+    while T.status().get("jog") and time.time() < end:
+        time.sleep(0.1)
+    time.sleep(0.3)
+    moved = abs(T.status()["z"] - z0)
+    check(c1 == 200 and c2 == 409 and "Busy" in t2 and busy == 1 and abs(moved - 5.0) < 0.02,
+          "jog box: a second step while the first runs is refused (%d %s), /status jog %s, Z moved %.3f mm (5, not 10)"
+          % (c2, t2, busy, moved))
+    check(T.status().get("jog") == 0, "jog box: /status jog 0 again when the step has ended")
 
 
 def stops_after_restart_checks():

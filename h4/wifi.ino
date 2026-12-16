@@ -368,6 +368,10 @@ String statusJson() {
   json += "],\"log\":" + String((unsigned long)cncLogCount);
   json += ",\"held\":" + String(heldKey);
   json += ",\"syn\":" + String(spindlePosSync != 0 ? 1 : 0);  // 1.56: Z waits for the spindle (SYN on the H4 screen)
+  // 1.62: a manual move of Z or X runs (keys, jog step, held jog): the app sends its next jog step only after it
+  bool jogging = appStepReq[0] != 0 || appStepReq[1] != 0 || z.movingManually || x.movingManually ||
+      (mode != MODE_GCODE && !isOn && (z.pendingPos != 0 || x.pendingPos != 0));
+  json += ",\"jog\":" + String(jogging ? 1 : 0);
   json += ",\"mdi\":" + String(gcodeProgramData == mdiProgram && cncRunActive() ? 1 : 0);
   json += ",\"in\":" + String((int)inRaw);
   json += ",\"act\":[" + String(inHomeX ? 1 : 0) + "," + String(inHomeZ ? 1 : 0) + "," + String(inAlarm ? 1 : 0) + "]";
@@ -1075,8 +1079,15 @@ void handleJogStep() {
   }
   double k = measure == MEASURE_METRIC ? 1.0 : 25.4;  // in mm
   int i = a == &x ? 0 : 1;
+  // Firmware 1.62: one step at a time. Before, a step asked while the last one still ran was added to it (+=): taps
+  // and wheel detents queued up and the axis went on moving long after the operator had stopped (Marios's H4,
+  // 2026-12-16: "Z goes on slowly by itself and does not answer"). The app waits for "jog":0 in /status and sends again.
+  if (appStepReq[i] != 0 || a->movingManually || a->pendingPos != 0) {
+    server.send(409, "text/plain", "Busy");
+    return;
+  }
   appStepSpeed[i] = max(1L, lround(f * k / 60.0 * axisStepsPerMm(a)));
-  appStepReq[i] += lround(d * k * axisStepsPerMm(a)) * gcSign(a);  // the app's (GCODE's) direction -> the H4's
+  appStepReq[i] = lround(d * k * axisStepsPerMm(a)) * gcSign(a);  // the app's (GCODE's) direction -> the H4's
   server.send(200, "text/plain", "ok");
 }
 

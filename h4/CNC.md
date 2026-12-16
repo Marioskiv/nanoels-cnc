@@ -152,6 +152,13 @@ and the H4 ended in the emergency stop "Requested position outside machine" afte
 for more than 90 % of the travel at once. Every emergency stop is now written to the lasting log (`/events`), for
 this one with the axis, the distance and the mode.
 
+Firmware 1.62, app 1.81: the app's jog box in a lathe mode makes one step at a time. A step asked while the last one
+still runs is refused ("Busy") instead of being added to it, `/status` says `"jog":1` while a manual move runs, and the
+app sends its next step only after it; at most 5 steps wait in the app. Before, taps and wheel detents queued up and
+the axis went on moving long after the operator had stopped. The app's declared part is put back with its face at Z0
+after a restart or a Home All of Z (the H4's machine frame, where the app kept it, is set anew then): it was drawn,
+and checked against the jaws, far from where it is.
+
 ### The web page after an emergency stop (firmware 1.38)
 
 After an emergency stop (driver alarm / E-stop contact, a position outside the machine ...) the H4's web server
