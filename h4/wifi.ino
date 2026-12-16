@@ -662,6 +662,10 @@ void handleCommand() {
     homeCheckRequest = true;
     server.send(200, "text/plain", "Home check");
   } else if (what == "gcode") {  // the app's GCODE button: the H4 into GCODE mode, as its own keys do
+    if (emergencyStop != ESTOP_NONE) {  // 1.61: the real reason, not "Could not switch to GCODE mode"
+      server.send(409, "text/plain", "Emergency stop: restart the controller.");
+      return;
+    }
     if (isOn || cncBusy() || homingActive || motionActive()) {
       server.send(409, "text/plain", "The machine is ON or moving: stop it first.");
       return;
