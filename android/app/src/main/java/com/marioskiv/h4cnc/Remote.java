@@ -214,6 +214,7 @@ final class Remote {
             if (a != null) {
                 Context c = a.getApplicationContext();
                 j.put("deviceOwner", Owner.is(c));
+                j.put("adminActive", Owner.adminActive(c));
                 j.put("h4", a.h4Address());
                 j.put("installTried", c.getSharedPreferences("h4", Context.MODE_PRIVATE).getString("installTried", ""));
                 try {

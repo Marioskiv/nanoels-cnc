@@ -36,6 +36,23 @@ final class Owner {
         return new ComponentName(c, AdminReceiver.class);
     }
 
+    // The owner's device admin is active (1.86): on the owner's Huawei it was found lost after an update (17/12),
+    // while the app stayed the Device Owner; then reboot and stay-on are refused until it is set again over adb:
+    //   adb shell dpm set-active-admin com.marioskiv.h4cnc/.AdminReceiver
+    static boolean adminActive(Context c) {
+        try {
+            return dpm(c).isAdminActive(admin(c));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    // at each start: say it in the log when the app is the Device Owner without its admin
+    static void checkAdmin(Context c) {
+        if (is(c) && !adminActive(c))
+            AppLog.add("OWNER", "Device Owner but its admin is not active: restart and stay-on refused (adb shell dpm set-active-admin com.marioskiv.h4cnc/.AdminReceiver)");
+    }
+
     // app 1.86: the tablet restarts (Android 7 and newer); the app opens again by itself at the start
     static String reboot(Context c) {
         if (!is(c)) return "H4 CNC is not the Device Owner";

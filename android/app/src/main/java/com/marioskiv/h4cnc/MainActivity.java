@@ -187,6 +187,7 @@ public class MainActivity extends Activity {
                     android.widget.Toast.LENGTH_LONG).show(), 1500);
         }
         UpdateCheck.maybeCheck(this);  // a few seconds after the app opens, each time (and says when an install did not go through)
+        Owner.checkAdmin(this);        // app 1.86: the Device Owner's admin still active? (logged if not)
         Remote.start(this);            // app 1.84: status, log and update for the workshop computer, port 8090 (Remote.java)
     }
 
