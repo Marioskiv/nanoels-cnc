@@ -293,18 +293,26 @@ public class MainActivity extends Activity {
                         || (d.getSources() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK);
             }
 
+            // the header's gamepad sign follows at once (app 1.89)
+            private void header() {
+                if (web != null) web.post(() -> web.evaluateJavascript("window.devShow&&devShow()", null));
+            }
+
             @Override
             public void onInputDeviceAdded(int id) {
                 if (pad(id)) AppLog.add(MainActivity.this, "PAD", "gamepad connected: " + name(id), "συνδέθηκε χειριστήριο: " + name(id));
+                header();
             }
 
             @Override
             public void onInputDeviceRemoved(int id) {
                 AppLog.add(MainActivity.this, "PAD", "input device removed #" + id, "αποσυνδέθηκε συσκευή εισόδου #" + id);
+                header();
             }
 
             @Override
             public void onInputDeviceChanged(int id) {
+                header();
             }
         };
         im.registerInputDeviceListener(padWatch, null);
@@ -373,7 +381,16 @@ public class MainActivity extends Activity {
             if (wi != null && wi.getNetworkId() != -1) wifi = android.net.wifi.WifiManager.calculateSignalLevel(wi.getRssi(), 5);
         } catch (Exception ignored) {
         }
-        return "{\"battery\":" + battery + ",\"charging\":" + charging + ",\"wifi\":" + wifi + "}";
+        int pads = 0;   // app 1.89: gamepads connected now, for the gamepad sign in the page's header
+        try {
+            for (int id : InputDevice.getDeviceIds()) {
+                InputDevice d = InputDevice.getDevice(id);
+                if (d != null && !d.isVirtual() && ((d.getSources() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+                        || (d.getSources() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK)) pads++;
+            }
+        } catch (Exception ignored) {
+        }
+        return "{\"battery\":" + battery + ",\"charging\":" + charging + ",\"wifi\":" + wifi + ",\"pad\":" + pads + "}";
     }
 
     // Screen orientation chosen on the page (Settings, Screen and jog): auto, landscape or portrait.
