@@ -381,16 +381,24 @@ public class MainActivity extends Activity {
             if (wi != null && wi.getNetworkId() != -1) wifi = android.net.wifi.WifiManager.calculateSignalLevel(wi.getRssi(), 5);
         } catch (Exception ignored) {
         }
-        int pads = 0;   // app 1.89: gamepads connected now, for the gamepad sign in the page's header
+        int pads = 0, padBat = -1;   // app 1.89: gamepads connected now, for the gamepad sign in the page's header
         try {
             for (int id : InputDevice.getDeviceIds()) {
                 InputDevice d = InputDevice.getDevice(id);
                 if (d != null && !d.isVirtual() && ((d.getSources() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
-                        || (d.getSources() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK)) pads++;
+                        || (d.getSources() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK)) {
+                    pads++;
+                    // 1.90: its battery, where Android tells it (Android 12 and newer; the owner's Android 7 tablet does not)
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        android.hardware.BatteryState b = d.getBatteryState();
+                        float c = b != null && b.isPresent() ? b.getCapacity() : Float.NaN;
+                        if (!Float.isNaN(c) && c >= 0) padBat = padBat < 0 ? Math.round(c * 100) : Math.min(padBat, Math.round(c * 100));
+                    }
+                }
             }
         } catch (Exception ignored) {
         }
-        return "{\"battery\":" + battery + ",\"charging\":" + charging + ",\"wifi\":" + wifi + ",\"pad\":" + pads + "}";
+        return "{\"battery\":" + battery + ",\"charging\":" + charging + ",\"wifi\":" + wifi + ",\"pad\":" + pads + ",\"padBat\":" + padBat + "}";
     }
 
     // Screen orientation chosen on the page (Settings, Screen and jog): auto, landscape or portrait.

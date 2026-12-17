@@ -19,7 +19,7 @@ header{grid-area:h;display:flex;gap:8px;align-items:center;padding:6px 10px;bord
 .demo{font:700 11px system-ui;color:#000;background:var(--warn);border-radius:6px;padding:2px 6px}
 .pill{padding:4px 10px;border-radius:14px;border:1px solid #2f6db3;color:#9ecbff;font-weight:700;font-size:13px;letter-spacing:.04em;white-space:nowrap}
 .grow{flex:1}.hdev{display:flex;align-items:center;gap:10px;font:700 15px system-ui;color:var(--fg);white-space:nowrap}.hdev svg{height:16px;vertical-align:-2px;margin-right:3px}.hdev .low{color:var(--bad)}
-.hdev .hp svg{height:18px;margin:0}.hdev .hp.off{color:var(--dim)}
+.hdev .hp svg{height:18px;margin:0}.hdev .hp small{font-size:12px;margin-left:3px}.hdev .hp.off{color:var(--dim)}
 @media (max-width:560px){.hdev .hb,.hdev .hw{display:none}}.haxes{padding:7px 12px;font-weight:800;white-space:nowrap;background:var(--btn);color:var(--fg);border:2px solid var(--bad)}.haxes.on{background:#1b7a3a;border-color:#1b7a3a;color:#fff}
 .hstop{padding:7px 16px;font-weight:800;letter-spacing:.05em;background:var(--bad);color:#fff;border-color:var(--bad)}
 main{grid-area:m;position:relative;min-height:0;overflow:hidden}
@@ -716,7 +716,7 @@ function drawPath(anim){const cv=$('cv'),box=$('cvbox');if(box.clientWidth){cons
  if(drawn.hasC){g.strokeStyle='#444';g.beginPath();g.arc(ox,oy,3,0,7);g.stroke()}
  // the cutter: on the X slide's line (turning view), or where it is on the part
  const cur=turns?[ox+s*(st.x||0),oy]:TP(xy([st.x,st.z,st.c],drawn.hasC));g.fillStyle='#e33';g.beginPath();g.arc(cur[0],cur[1],6,0,7);g.fill();
- $('pathinfo').textContent=drawn.name+': '+drawn.pts.length+' moves'+(drawn.hasC?(turns?', seen from the cutter: the part turns with the chuck (C '+cc.toFixed(1)+'°), the cutter on the X line':', seen from the cutter (X radius, C angle)'):', Z across, X up');
+ $('pathinfo').textContent=drawn.name+': '+drawn.pts.length+cnT(' moves',' κινήσεις')+(drawn.hasC?(turns?cnT(', seen from the cutter: the part turns with the chuck (C ',', από τη μεριά του κοπτικού: το κομμάτι γυρίζει με το τσοκ (C ')+cc.toFixed(1)+cnT('°), the cutter on the X line','°), το κοπτικό στη γραμμή του X'):cnT(', seen from the cutter (X radius, C angle)',', από τη μεριά του κοπτικού (X ακτίνα, C γωνία)')):cnT(', Z across, X up',', Z οριζόντια, X κάθετα'));
  if(!anim&&turns&&cRate&&!pathAnim)pathAnim=requestAnimationFrame(pathTick)}
 let logSeen=-1,logLines=[];
 async function mdiRun(l){l=l.trim();if(!l)return;try{msg(await post('/mdi',new URLSearchParams({line:l})))}catch(err){msg(err.message)}}
@@ -1345,7 +1345,8 @@ const TABS=[['lathe','Lathe','<path d="M3 8h4v8H3zM7 10h11v4H7z"/><path d="M18 9
  ['settings','Settings','<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>']];
 const TN=TABS.map(t=>t[0]);let curTab='',subs={},setOpen='';
 // The screens are chosen from a list that rolls down under the button in the header and rolls up again.
-// Clock, battery, WiFi and gamepad (connected, or crossed out when none; app 1.89) of the tablet beside STOP (in the app: from Android; in a browser: the clock, and the
+// Clock, battery, WiFi and gamepad (connected, or crossed out when none; app 1.89; its battery where Android tells
+// it, Android 12 and newer, 1.90) of the tablet beside STOP (in the app: from Android; in a browser: the clock, and the
 // battery where the browser tells it)
 function devShow(){const e=$('hDev');if(!e)return;let d={};try{if(isApp&&H4App.deviceStatus)d=JSON.parse(H4App.deviceStatus())}catch(x){}
  if(!isApp&&window.devBatt!=null)d.battery=window.devBatt;const t=new Date(),hm=String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');let h='';
@@ -1353,7 +1354,7 @@ function devShow(){const e=$('hDev');if(!e)return;let d={};try{if(isApp&&H4App.d
  show(d.battery);
  if(d.wifi!=null&&d.wifi>=0){const l=d.wifi;h+=`<span class="hw"><svg viewBox="0 0 20 14">${[0,1,2,3].map(i=>`<rect x="${1+i*5}" y="${11-i*3}" width="3.5" height="${3+i*3}" rx="1" fill="currentColor" opacity="${i<l?1:.25}"/>`).join('')}</svg></span>`}
  let pads=d.pad;if(!isApp){try{pads=[...(navigator.getGamepads?navigator.getGamepads():[])].filter(g=>g&&g.connected).length}catch(x){pads=null}}
- if(pads!=null){const on=pads>0;h+=`<span class="hp${on?'':' off'}" title="${T(on?'Gamepad connected':'No gamepad')}"><svg viewBox="0 0 24 16"><path d="M6 1.8h12a5 5 0 0 1 4.8 6.3l-1.2 4.8a2.4 2.4 0 0 1-4.1 1.1L15.2 12H8.8l-2.3 2a2.4 2.4 0 0 1-4.1-1.1L1.2 8.1A5 5 0 0 1 6 1.8z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6.5 5v5M4 7.5h5" stroke="currentColor" stroke-width="1.6"/><circle cx="16.5" cy="5.8" r="1.2" fill="currentColor"/><circle cx="18.8" cy="8.6" r="1.2" fill="currentColor"/>${on?'':'<line x1="2" y1="1" x2="22" y2="15" stroke="var(--bad)" stroke-width="2.4" stroke-linecap="round"/>'}</svg></span>`}
+ if(pads!=null){const on=pads>0;const pb=on&&d.padBat>=0?`<small>${d.padBat}%</small>`:'';h+=`<span class="hp${on?'':' off'}${on&&d.padBat>=0&&d.padBat<=15?' low':''}" title="${T(on?'Gamepad connected':'No gamepad')}"><svg viewBox="0 0 24 16"><path d="M6 1.8h12a5 5 0 0 1 4.8 6.3l-1.2 4.8a2.4 2.4 0 0 1-4.1 1.1L15.2 12H8.8l-2.3 2a2.4 2.4 0 0 1-4.1-1.1L1.2 8.1A5 5 0 0 1 6 1.8z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6.5 5v5M4 7.5h5" stroke="currentColor" stroke-width="1.6"/><circle cx="16.5" cy="5.8" r="1.2" fill="currentColor"/><circle cx="18.8" cy="8.6" r="1.2" fill="currentColor"/>${on?'':'<line x1="2" y1="1" x2="22" y2="15" stroke="var(--bad)" stroke-width="2.4" stroke-linecap="round"/>'}</svg>${pb}</span>`}
  h+=`<span>${hm}</span>`;e.innerHTML=h}
 addEventListener('gamepadconnected',()=>devShow());addEventListener('gamepaddisconnected',()=>devShow());
 if(!isApp&&navigator.getBattery)navigator.getBattery().then(b=>{const f=()=>{window.devBatt=Math.round(b.level*100)};f();b.addEventListener('levelchange',f)}).catch(()=>{});
@@ -1458,6 +1459,7 @@ const LTT={en:{tabs:{control:'CNC (G-code)',lathe:'Lathe',program:'G-code',h4:'H
    groove:'Before the thread, with a grooving (parting) tool in Parting: a relief groove at the end of the thread length, Ø {g} (a little past the thread), about {w} mm wide. The thread tool then stops inside it.',
    chamferM:'Chamfer 45° at the start of the part down to Ø {c}.',chamferF:'Chamfer 45° at the mouth of the hole up to Ø {c}.',
    spring:'Spring pass (a clean last cut): START again with the same values; the earlier passes go through the air, the last one runs again at the final depth.',
+   flankNo:'Flank infeed 29.5° is only for 60° threads (metric, UNC/UNF): this {a}° thread is cut radially (straight in).',
    flank:'Flank infeed 29.5°: each pass starts a little later on the spindle, so the tool cuts with its leading edge (less chatter, a better finish); the last pass is {s} mm further along the thread. Usual from a 1.5 mm pitch up. Check it in the air first.',flankFw:'Flank infeed needs H4 firmware 1.18 or newer: this H4 would cut radially.',cust:'My own metric thread…',custD:'Own thread: nominal Ø (e.g. 20)',custP:'Own thread: pitch mm (e.g. 1.25)',custNote:'{n}: own metric thread; tolerances 6g / 6H from the ISO 965-1 formulas.',
    g:{mc:'ISO metric coarse',mf:'ISO metric fine',uc:'UNC (inch)',uf:'UNF (inch)',g:'G pipe (BSP, 55°)',t:'Tr trapezoidal (30°)'}},
   coneFrom:'From {a} to {b} over {l} mm (it starts where the tool stands).',startMark:'Start',dw:{face:'face',jaws:'jaws',centre:'X0 centre'},cn:{ang:'Half angle α {a}° (included {b}°).',angBtn:'Angle…',chBtn:'Chamfer…',angAsk:'Half angle α (degrees): Ø small comes from it',chAskE:'Chamfer size c mm (Ø large = part Ø {d})',chAskI:'Chamfer size c mm (Ø small = hole Ø {d})',chAng:'Chamfer angle (degrees)',bad:'Not possible with these values.',start:'Chamfer {c} × {a}°: START with the tool {z} mm in front of the face, at Ø {d}.',go:'Take the tool there',front:'First bring the tool in front of the face (Z above 0), in the air.',big:'A chamfer over 1 mm in one pass: in steel better in steps (1 mm, then the full size).'},vAll:'All',vClose:'Close',passOf:'Pass {k} of {n}',
@@ -1491,6 +1493,7 @@ const LTT={en:{tabs:{control:'CNC (G-code)',lathe:'Lathe',program:'G-code',h4:'H
    groove:'Πριν το σπείρωμα, με κοπτικό αυλακιού (κοπής) στην Κοπή: αυλάκι εξόδου στο τέλος του μήκους του σπειρώματος, Ø {g} (λίγο πέρα από το σπείρωμα), πλάτος περίπου {w} mm. Το κοπτικό σπειρώματος σταματά μετά μέσα σε αυτό.',
    chamferM:'Λοξότμηση 45° στην αρχή του κομματιού ως Ø {c}.',chamferF:'Λοξότμηση 45° στο στόμιο της τρύπας ως Ø {c}.',
    spring:'Πέρασμα καθαρισμού: ξανά ΕΚΚΙΝΗΣΗ με τις ίδιες τιμές· τα προηγούμενα περάσματα περνούν στον αέρα, το τελευταίο ξανά στο τελικό βάθος.',
+   flankNo:'Η πλάγια είσοδος 29,5° είναι μόνο για σπειρώματα 60° (μετρικά, UNC/UNF): αυτό το σπείρωμα {a}° κόβεται ίσια.',
    flank:'Πλάγια είσοδος 29,5°: κάθε πέρασμα ξεκινά λίγο αργότερα στην περιστροφή, ώστε το κοπτικό να κόβει με την μπροστινή κόψη (λιγότερο τρέμουλο, καλύτερο φινίρισμα)· το τελευταίο πέρασμα είναι {s} mm πιο μπροστά στο σπείρωμα. Συνηθίζεται από βήμα 1,5 mm και πάνω. Δοκίμασέ το πρώτα στον αέρα.',flankFw:'Η πλάγια είσοδος θέλει firmware H4 1.18 ή νεότερο: αυτό το H4 θα έκοβε ίσια.',cust:'Δικό μου μετρικό σπείρωμα…',custD:'Δικό μου σπείρωμα: ονομαστική Ø (π.χ. 20)',custP:'Δικό μου σπείρωμα: βήμα mm (π.χ. 1,25)',custNote:'{n}: δικό σου μετρικό σπείρωμα· ανοχές 6g / 6H από τους τύπους του ISO 965-1.',
    g:{mc:'ISO μετρικά χοντρά',mf:'ISO μετρικά ψιλά',uc:'UNC (ίντσες)',uf:'UNF (ίντσες)',g:'G σωλήνα (BSP, 55°)',t:'Tr τραπεζοειδή (30°)'}},
   coneFrom:'Από {a} σε {b} σε {l} mm (ξεκινά από εκεί που στέκεται το κοπτικό).',startMark:'Αρχή',dw:{face:'πρόσωπο',jaws:'σιαγόνες',centre:'X0 κέντρο'},cn:{ang:'Μισή γωνία α {a}° (ολική {b}°).',angBtn:'Γωνία…',chBtn:'Λοξότμηση…',angAsk:'Μισή γωνία α (μοίρες): από αυτή βγαίνει η μικρή Ø',chAskE:'Λοξότμηση: μέγεθος c mm (μεγάλη Ø = Ø κομματιού {d})',chAskI:'Λοξότμηση: μέγεθος c mm (μικρή Ø = Ø τρύπας {d})',chAng:'Γωνία λοξότμησης (μοίρες)',bad:'Δεν γίνεται με αυτές τις τιμές.',start:'Λοξότμηση {c} × {a}°: ΕΚΚΙΝΗΣΗ με το κοπτικό {z} mm μπροστά από το πρόσωπο, στην Ø {d}.',go:'Πήγαινε το κοπτικό εκεί',front:'Φέρε πρώτα το κοπτικό μπροστά από το πρόσωπο (Z πάνω από 0), στον αέρα.',big:'Λοξότμηση πάνω από 1 mm σε ένα πέρασμα: σε χάλυβα καλύτερα σε βήματα (1 mm, μετά όλο).'},vAll:'Όλο',vClose:'Κοντινό',passOf:'Πέρασμα {k} από {n}',
@@ -1538,6 +1541,9 @@ const LTTHR=(()=>{const L=[],M=(g,a)=>a.forEach(([d,p])=>L.push(['M'+d+' × '+p,
 // The list before app 1.23 kept the chosen thread as a place in it: those places, by name.
 const LTTHR_OLD=['M3 × 0.5','M4 × 0.7','M5 × 0.8','M6 × 1','M8 × 1.25','M8 × 1','M10 × 1.5','M10 × 1.25','M12 × 1.75','M12 × 1.5','M12 × 1.25','M14 × 2','M14 × 1.5','M16 × 2','M16 × 1.5','M20 × 2.5','M20 × 1.5','M24 × 3','M24 × 2','1/4-20 UNC','5/16-18 UNC','3/8-16 UNC','1/2-13 UNC','5/8-11 UNC','3/4-10 UNC'];
 // The chosen thread of the form: a name from the list, 'c' = own metric thread (v.cust {D, P}), '' = none.
+// Flank infeed is cut at 29.5° (the H4's THREAD_FLANK_TAN): right only for 60° threads (metric, UNC/UNF, own metric).
+// Tr (30°) and G (55°) are cut radially; the form says so (app 1.90, found in the app review 17/12).
+const ltFlankOk=v=>{const r=ltThrRow(v);return !r||r[3]=='m'||r[3]=='u'};
 function ltThrRow(v){if(v.thr==='c'){const c=v.cust;return c&&c.D>0&&c.P>0?['M'+(+c.D)+' × '+(+c.P),+c.D,+c.P,'m','c']:null}
  return v.thr?LTTHR.find(t=>t[0]===v.thr)||null:null}
 // Trapezoidal: crest clearance ac (ISO 2904) by pitch.
@@ -1697,7 +1703,7 @@ function ltPlan(){const m=ltCur(),v=ltV[m],q={mode:m},lo=Math.min,hi=Math.max,di
  if(m==5){const xb=dia?R(v.dfinf):v.xin;q.pitch=(xb>=X0?1:-1)*v.feed;q.passes=v.passes;q.aux=1;q.zr=v.za;q.zl=v.za+v.zdep;q.xr=lo(X0,xb);q.xl=hi(X0,xb);q.start=[v.za,X0];q.xb=xb}
  // the H4's cone: X follows Z; aux 1 = the diameter grows towards the chuck (whichever way Z goes)
  if(m==3){q.pitch=(v.dir?-1:1)*v.feed;q.cone=Math.abs(v.dbig-v.dsmall)/v.len;q.aux=v.big==1?0:1;q.xl=q.xr='';const z=st.z||0;if(v.dir){q.zr=z-v.len;q.zl=''}else{q.zl=z+v.len;q.zr=''}}
- if(m==7){const xa=R(v.dnom),xb=R(v.dthr);q.pitch=(v.hand?-1:1)*v.pitch;q.starts=v.starts;q.passes=v.passes;q.flank=v.infeed==1?1:0;q.aux=in_?0:1;q.zr=v.za;q.zl=v.za+v.len;q.xr=lo(xa,xb);q.xl=hi(xa,xb);q.start=[v.hand?q.zl:q.zr,xa];q.xb=xb}
+ if(m==7){const xa=R(v.dnom),xb=R(v.dthr);q.pitch=(v.hand?-1:1)*v.pitch;q.starts=v.starts;q.passes=v.passes;q.flank=v.infeed==1&&ltFlankOk(v)?1:0;q.aux=in_?0:1;q.zr=v.za;q.zl=v.za+v.len;q.xr=lo(xa,xb);q.xl=hi(xa,xb);q.start=[v.hand?q.zl:q.zr,xa];q.xb=xb}
  if(m==6){const xb=dia?R(v.dfinp):(in_?-v.depth:v.depth);q.pitch=(xb>=X0?1:-1)*v.feed;q.passes=v.passes;q.xr=lo(X0,xb);q.xl=hi(X0,xb);q.start=[null,X0];q.xb=xb}
  // negative pitch: the H4 ends each pass at the face, so the convex form is a dome on the end of the part
  if(m==8){q.pitch=-v.feed;q.passes=v.passes;q.aux=v.shape?0:1;q.zr=v.za;q.zl=v.za+v.rz;q.xr=X0;q.xl=X0+v.rx;q.start=[v.za,X0]}
@@ -1746,7 +1752,8 @@ function ltInfo(){if(!$('ltInfo')||!st.lathe)return;const L=ltT(),m=ltCur(),v=lt
    // relief groove a little past the root (male) / the major Ø (female), about two pitches wide; chamfer to that Ø
    {const P=Math.abs(+v.pitch)||0,g=+v.dthr+(int?0.2:-0.2),w=Math.max(1,Math.ceil(2*P*2)/2);
     out.push(T.groove.replace('{g}',d2(g)).replace('{w}',w.toFixed(1)));out.push((int?T.chamferF:T.chamferM).replace('{c}',d2(v.dthr)))}
-   if(v.infeed==1){out.push(T.flank.replace('{s}',f3(Math.abs(v.dthr-v.dnom)/2*0.5657727781877702)));if(st.lathe&&st.lathe.flank===undefined)out.push('<b class="bad">'+T.flankFw+'</b>')}
+   if(v.infeed==1&&!ltFlankOk(v))out.push('<b class="bad">'+T.flankNo.replace('{a}',t?t.ang:'')+'</b>');
+   else if(v.infeed==1){out.push(T.flank.replace('{s}',f3(Math.abs(v.dthr-v.dnom)/2*0.5657727781877702)));if(st.lathe&&st.lathe.flank===undefined)out.push('<b class="bad">'+T.flankFw+'</b>')}
    out.push(int?T.checkF:T.checkM);out.push(T.spring)}
   if([4,5,6,7,8].includes(m)&&(!(+v.cx>0)||(m!=6&&!(+v.cz>0))))out.push(L.noSafe);
   {const zs=m==4||(m==7&&!v.hand)?+q.zr:m==7?null:null;let face=0;if(ltPart){const i=ltPart.ro.findIndex(r=>r>0);if(i>=0)face=partZ(i)}
@@ -1794,7 +1801,8 @@ function ltShow(){const L=ltT(),l=st.lathe;if(!l)return;const u=st.inch?'in':'mm
  // app 1.76: stops left on the H4 (by an operation, or its STOP keys) also stop the arrows - say so, with a button
  ltJogShow();$('ltSyn').hidden=!st.syn||st.on||m==9;if(st.syn)$('ltSyn').textContent=L.syn;  /* 1.57: only an older firmware (or a pass waiting while ON, not shown) */
  const sz=l.zr!=null||l.zl!=null,sx=l.xr!=null||l.xl!=null;$('ltStops').hidden=!(sz||sx)||m==9;
- if(sz||sx){$('ltStopsT').textContent=L.stops.replace('{s}',[sz?'Z '+f(l.zr==null?null:ltZs(l.zr))+'…'+f(l.zl==null?null:ltZs(l.zl)):'',sx?'XRØ'[2-ltXv()]+' '+f(l.xr==null?null:ltXn(l.xr))+'…'+f(l.xl==null?null:ltXn(l.xl)):''].filter(Boolean).join(' · '));$('ltStopsB').textContent=L.stopsClr}
+ const ord=(a,b)=>a==null||b==null?f(a)+'…'+f(b):[a,b].sort((p,q)=>p-q).map(f).join('…');   // smaller first, as the line above (1.90)
+ if(sz||sx){$('ltStopsT').textContent=L.stops.replace('{s}',[sz?'Z '+ord(l.zr==null?null:ltZs(l.zr),l.zl==null?null:ltZs(l.zl)):'',sx?'XRØ'[2-ltXv()]+' '+ord(l.xr==null?null:ltXn(l.xr),l.xl==null?null:ltXn(l.xl)):''].filter(Boolean).join(' · '));$('ltStopsB').textContent=L.stopsClr}
  if(st.on&&l.op>ltOpSeen)ltOpSeen=l.op;
  partBoot();
  if(ltWasOn&&!st.on&&ltJob){const j=ltJob;ltJob=null;partAfterJob(j,l);partFill(ltCur());msEnd(j,l);recEnd(j,l);if(ltPart||j.m==4||ltRec.cur>=0)ltForm();
