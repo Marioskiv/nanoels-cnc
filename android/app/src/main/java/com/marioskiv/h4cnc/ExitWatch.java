@@ -129,8 +129,12 @@ final class ExitWatch {
         String kind;
         boolean running = p.getBoolean("running", false);
         boolean install = c.getSharedPreferences("h4", Context.MODE_PRIVATE).getString("installTried", null) != null;
+        // the last run was another version: Android ended it to put this one in (app 1.88: a silent update as Device
+        // Owner leaves no installTried behind, and was then told as "Android closed H4 CNC")
+        boolean updated = !BuildInfo.version(c).equals(p.getString("version", BuildInfo.version(c)));
         if (!running) kind = "user";
         else if (p.getString("crash", null) != null) kind = "crash";
+        else if (updated) kind = "update";
         else if (p.getString("renderer", null) != null) kind = "renderer";
         else if (install) kind = "install";
         else {
@@ -167,7 +171,7 @@ final class ExitWatch {
                 String how;
                 switch (k) {
                     case "user": how = Tr.t(c, "closed by you (Back)", "το έκλεισες εσύ (Πίσω)"); break;
-                    case "install": how = Tr.t(c, "closed by Android to install an update", "το έκλεισε το Android για να εγκαταστήσει ενημέρωση"); break;
+                    case "install": case "update": how = Tr.t(c, "closed by Android to install an update", "το έκλεισε το Android για να εγκαταστήσει ενημέρωση"); break;
                     case "crash": how = Tr.t(c, "ERROR in the app", "ΣΦΑΛΜΑ του app"); break;
                     case "renderer": how = Tr.t(c, "the screen part (WebView) ended", "σταμάτησε το κομμάτι της οθόνης (WebView)"); break;
                     case "killedScreen": how = Tr.t(c, "closed by Android WHILE ON SCREEN (power saving?)", "το έκλεισε το Android ΕΝΩ ΗΤΑΝ ΣΤΗΝ ΟΘΟΝΗ (εξοικονόμηση ενέργειας;)"); break;
@@ -229,6 +233,8 @@ final class ExitWatch {
         SharedPreferences p = prefs(a);
         if (!p.getBoolean("running", false)) return;
         String crash = p.getString("crash", null), renderer = p.getString("renderer", null);
+        // ended by an update (the version changed): nothing went wrong, not told (app 1.88)
+        if (crash == null && renderer == null && !BuildInfo.version(a).equals(p.getString("version", BuildInfo.version(a)))) return;
         long at = p.getLong(crash != null ? "crashAt" : "at", 0);
         if (at == 0) return;
         // closed by Android while in the background (e.g. swiped away, another app on screen): normal, not told
