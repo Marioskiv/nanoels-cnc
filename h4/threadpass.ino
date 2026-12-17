@@ -22,7 +22,16 @@ long threadPassPos(long start, long end, long k, long n) {
 // encoder steps, to add to the pass's spindle sync. depthDu: depth of this pass from the start; leadDu: travel per
 // spindle turn (pitch * starts); tanA: tan of the flank angle.
 #define THREAD_FLANK_TAN 0.5657727781877702 // tan(29.5 degrees): 60 degree threads, and when the app sends no angle
-#define THREAD_FLANK_MAX_DEG 30.0           // the largest flank angle the app may send (half of a 60 degree thread)
+#define THREAD_FLANK_MAX_DEG 30.0
+#define THREAD_TAPER_MAX 0.25           // tapered threads (firmware 1.65): the steepest taper the app may send (1:4)
+
+// Tapered threads (firmware 1.65, e.g. ISO 7 R / Rc pipe threads, 1:16): during each pass the cross slide follows Z,
+// so the thread lies on a cone. mainTravelDu: Z travel from the pass start; taper: change of the Ø per unit length.
+// Returns how far the tool moves across (radius, du), never negative; the caller gives it its direction.
+long threadTaperDu(long mainTravelDu, double taper) {
+  if (!(taper > 0) || mainTravelDu <= 0) return 0;
+  return lround(double(mainTravelDu) * taper / 2.0);
+}           // the largest flank angle the app may send (half of a 60 degree thread)
 long threadFlankSync(long depthDu, long leadDu, long encoderSteps, double tanA) {
   if (leadDu <= 0 || depthDu <= 0 || encoderSteps <= 0 || !(tanA > 0)) return 0;
   return lround(double(depthDu) * tanA / double(leadDu) * double(encoderSteps));
