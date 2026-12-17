@@ -14,6 +14,8 @@
 //   POST /setting?ns=global|secure|system&name=X&value=Y   change it (logged; the old value is in the answer)
 //   POST /reboot          the tablet restarts (Device Owner), only while the H4 stands
 //   POST /stayon?on=1|0   the screen stays on while charging (Device Owner)
+// app 1.87:
+//   POST /lock?on=0|1     no lock screen (the default: the app comes up at once) or the lock screen as usual
 // Nothing here moves the machine or changes a setting of the H4.
 // https://github.com/Marioskiv/nanoels-cnc
 // Copyright (c) 2026 Marioskiv
@@ -144,6 +146,8 @@ final class Remote {
                     }
                     Owner.reboot(c);
                 }).start();
+            } else if ("POST".equals(method) && "/lock".equals(path)) {
+                reply(out, 200, "text/plain", (a == null ? "the app is not open" : Owner.lock(a, number(target, "on", 0) != 0, true)) + "\n");
             } else if ("POST".equals(method) && "/stayon".equals(path)) {
                 reply(out, 200, "text/plain", (a == null ? "the app is not open" : Owner.stayOn(a, number(target, "on", 1) != 0)) + "\n");
             } else if ("POST".equals(method) && "/update".equals(path)) {
@@ -164,7 +168,7 @@ final class Remote {
                 Context c = a != null ? a : null;
                 reply(out, 200, "text/plain", (c == null ? "the app is not open" : Owner.release(c)) + "\n");
             } else if ("GET".equals(method) && "/".equals(path)) {
-                reply(out, 200, "text/plain", "H4 CNC app " + (a != null ? BuildInfo.version(a) : "?") + ": GET /status, /log?n=500, /logcat?n=1000&b=main,system,crash, /screenshot, /setting?ns=&name=; POST /update, /reboot, /stayon?on=1, /setting?ns=&name=&value=, /owner/release\n");
+                reply(out, 200, "text/plain", "H4 CNC app " + (a != null ? BuildInfo.version(a) : "?") + ": GET /status, /log?n=500, /logcat?n=1000&b=main,system,crash, /screenshot, /setting?ns=&name=; POST /update, /reboot, /stayon?on=1, /lock?on=0, /setting?ns=&name=&value=, /owner/release\n");
             } else {
                 reply(out, 404, "text/plain", "not here\n");
             }

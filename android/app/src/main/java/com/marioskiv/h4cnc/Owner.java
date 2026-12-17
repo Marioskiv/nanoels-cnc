@@ -53,6 +53,32 @@ final class Owner {
             AppLog.add("OWNER", "Device Owner but its admin is not active: restart and stay-on refused (adb shell dpm set-active-admin com.marioskiv.h4cnc/.AdminReceiver)");
     }
 
+    private static final String KEY_LOCK = "lockScreen";   // the owner asked for the lock screen back (POST /lock?on=1)
+
+    // app 1.87: the lock screen stays off (only a lock without PIN or password can be turned off). At each start, so it
+    // comes back by itself if Android dropped it; unless the owner asked for the lock screen back.
+    static void noLock(Context c) {
+        if (!is(c) || Build.VERSION.SDK_INT < 23) return;
+        if (c.getSharedPreferences("h4", Context.MODE_PRIVATE).getBoolean(KEY_LOCK, false)) return;
+        lock(c, false, false);
+    }
+
+    // on: the lock screen as usual; off: none. remember: asked from the computer (kept for the next starts)
+    static String lock(Context c, boolean on, boolean remember) {
+        if (!is(c)) return "H4 CNC is not the Device Owner";
+        if (Build.VERSION.SDK_INT < 23) return "needs Android 6";
+        if (remember) c.getSharedPreferences("h4", Context.MODE_PRIVATE).edit().putBoolean(KEY_LOCK, on).apply();
+        try {
+            boolean ok = dpm(c).setKeyguardDisabled(admin(c), !on);
+            String r = "lock screen " + (on ? "on" : "off") + (ok ? "" : " refused by Android (a PIN or password is set?)");
+            AppLog.add("OWNER", r);
+            return r;
+        } catch (Exception e) {
+            AppLog.add("OWNER", "lock screen " + (on ? "on" : "off") + ": " + e.getMessage());
+            return "could not: " + e.getMessage();
+        }
+    }
+
     // app 1.86: the tablet restarts (Android 7 and newer); the app opens again by itself at the start
     static String reboot(Context c) {
         if (!is(c)) return "H4 CNC is not the Device Owner";

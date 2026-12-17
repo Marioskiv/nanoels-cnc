@@ -73,6 +73,9 @@ public class MainActivity extends Activity {
         AppLog.add("START", Tr.t(this, "app opened", "άνοιξε το app") + " (" + how(getIntent()) + (state != null ? ", again after Android closed it" : "")
                 + ") · Android " + Build.VERSION.RELEASE + " · " + Build.MANUFACTURER + " " + Build.MODEL);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // app 1.87: the owner's tablet only runs the H4: the app comes up over the lock screen (a lock without PIN goes
+        // away) when the tablet starts or its screen comes on; the Device Owner also turns the lock screen off (Owner.noLock)
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
         applyOrientation(getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_ORIENTATION, "auto"));
         web = new WebView(this);
         setContentView(web);
@@ -188,6 +191,7 @@ public class MainActivity extends Activity {
         }
         UpdateCheck.maybeCheck(this);  // a few seconds after the app opens, each time (and says when an install did not go through)
         Owner.checkAdmin(this);        // app 1.86: the Device Owner's admin still active? (logged if not)
+        Owner.noLock(this);            // app 1.87: no lock screen on the H4 tablet (Device Owner)
         Remote.start(this);            // app 1.84: status, log and update for the workshop computer, port 8090 (Remote.java)
     }
 

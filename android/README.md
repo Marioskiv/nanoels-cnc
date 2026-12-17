@@ -136,6 +136,10 @@ account first), once, over adb:
 
     adb shell dpm set-device-owner com.marioskiv.h4cnc/.AdminReceiver
 
+From 1.87 the Device Owner app also turns the tablet's lock screen off (a lock without PIN or password), and the app
+comes up over the lock screen anyway, so the tablet goes straight to H4 CNC when it starts or its screen comes on.
+`POST /lock?on=1` brings the lock screen back (`/lock?on=0` turns it off again).
+
 Only the app can give it up again (`POST /owner/release` from the computer), or a factory reset. While it is the
 Device Owner the app cannot be uninstalled from the tablet's settings.
 
