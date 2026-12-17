@@ -8,7 +8,8 @@ on:
     branches: [main]
     paths: ['h4/**', '.github/workflows/h4.yml']
   pull_request:
-    paths: ['h4/**', '.github/workflows/h4.yml']
+    # the page tests (app job) check the app's own page too: run them when only the page changes (found 17/12)
+    paths: ['h4/**', 'android/app/src/main/assets/**', '.github/workflows/h4.yml']
   workflow_dispatch:
 
 jobs:
