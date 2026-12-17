@@ -10,7 +10,10 @@
 package com.marioskiv.h4cnc;
 
 import android.app.admin.DevicePolicyManager;
+import android.content.ComponentName;
 import android.content.Context;
+import android.os.Build;
+import android.provider.Settings;
 
 final class Owner {
     private Owner() {
@@ -22,6 +25,39 @@ final class Owner {
             return d != null && d.isDeviceOwnerApp(c.getPackageName());
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    private static DevicePolicyManager dpm(Context c) {
+        return (DevicePolicyManager) c.getSystemService(Context.DEVICE_POLICY_SERVICE);
+    }
+
+    private static ComponentName admin(Context c) {
+        return new ComponentName(c, AdminReceiver.class);
+    }
+
+    // app 1.86: the tablet restarts (Android 7 and newer); the app opens again by itself at the start
+    static String reboot(Context c) {
+        if (!is(c)) return "H4 CNC is not the Device Owner";
+        if (Build.VERSION.SDK_INT < 24) return "needs Android 7";
+        try {
+            AppLog.addNow("OWNER", "the tablet restarts (asked from the computer)");
+            dpm(c).reboot(admin(c));
+            return "restarting";
+        } catch (Exception e) {
+            return "could not restart: " + e.getMessage();
+        }
+    }
+
+    // app 1.86: the screen stays on while the tablet charges (on) or goes dark after its timeout as usual (off)
+    static String stayOn(Context c, boolean on) {
+        if (!is(c)) return "H4 CNC is not the Device Owner";
+        try {
+            dpm(c).setGlobalSetting(admin(c), Settings.Global.STAY_ON_WHILE_PLUGGED_IN, on ? "7" : "0");
+            AppLog.add("OWNER", "screen stays on while charging: " + (on ? "yes" : "no"));
+            return "screen stays on while charging: " + (on ? "yes" : "no");
+        } catch (Exception e) {
+            return "could not change: " + e.getMessage();
         }
     }
 

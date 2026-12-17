@@ -115,6 +115,15 @@ tablet restarts (adb over WiFi does not survive a restart without root):
   nothing jogging, C not turning as the spindle);
 - `POST /owner/release` — see below.
 
+From 1.86 (once over adb: `adb shell pm grant com.marioskiv.h4cnc android.permission.READ_LOGS` and the same for
+`android.permission.WRITE_SECURE_SETTINGS`; they stay after restarts):
+
+- `GET /logcat?n=2000&b=main,system,crash` — Android's whole log (every app), not only the app's;
+- `GET /screenshot` — the app's screen now (JPEG);
+- `GET /setting?ns=global&name=X`, `POST /setting?ns=global&name=X&value=Y` — a tablet setting (changes are logged);
+- `POST /reboot` — the tablet restarts (Device Owner, only while the H4 stands); `POST /stayon?on=1` — the screen
+  stays on while it charges (Device Owner).
+
 From 1.83 every app log line is also in Android's log (`adb logcat -s H4CNC`) and in
 `Android/data/com.marioskiv.h4cnc/files/applog.txt`.
 
