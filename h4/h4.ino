@@ -184,7 +184,7 @@ const bool WIFI_ENABLED = true; // web page on the controller: G-code files, sta
 #define SOFTWARE_VERSION 12
 // Version of this CNC fork's firmware: the app compares it with the newest "firmware-v..." release on GitHub.
 // Raise it with every firmware change that is released.
-#define FW_VERSION "1.64"
+#define FW_VERSION "1.65"
 
 // To be changed whenever a different PCB / encoder / stepper / ... design is used.
 #define HARDWARE_VERSION 4
@@ -3940,6 +3940,9 @@ void buttonOnOffPress(bool on) {
   }
 }
 
+float threadTaper = 0;        // tapered thread (firmware 1.65): Ø change per length, 0 = straight; set with each START
+int threadTaperDir = 1;       // +1: along the cut the tool moves out of the material (Ø grows outside, shrinks inside)
+
 void setIsOnFromTask(bool on) {
   nextIsOn = on;
   nextIsOnFlag = true;
@@ -3952,6 +3955,7 @@ void setIsOnFromLoop(bool on) {
   if (!on) {
     isOn = false;
     setupIndex = 0;
+    threadTaper = 0; // firmware 1.65: a tapered thread is set by the app with each START, never left for the H4 keys
     cncPreflightCancel = true; // OFF during the check before a start: the program does not start
     if (homingActive) homingAbort = true; // OFF stops Home All too
     if (mode == MODE_GCODE && cncBusy()) {
@@ -4687,6 +4691,15 @@ void modeTurn(Axis* main, Axis* aux) {
     // facing: the same depth each pass, as on the original H4.
     long auxPos = mode == MODE_THREAD ? threadPassPos(auxStartStop, auxEndStop, ceil(opIndex / float(starts)), turnPasses)
         : auxEndStop - (auxEndStop - auxStartStop) / turnPasses * (turnPasses - ceil(opIndex / float(starts)));
+    // tapered thread (firmware 1.65): the cross slide's offset at a Z position of this pass, in aux steps; positive
+    // threadTaperDir = out of the material (the direction of auxSafeDistance)
+    bool tapered = mode == MODE_THREAD && threadTaper > 0;
+    auto taperSteps = [&](long mainP) -> long {
+      if (!tapered) return 0;
+      long du = threadTaperDu(labs(mainP - mainStartStop) * main->screwPitch / main->motorSteps, threadTaper);
+      long s = lround(double(du) * aux->motorSteps / aux->screwPitch);
+      return (auxSafeDistance >= 0 ? 1 : -1) * threadTaperDir * s;
+    };
     // Bringing X to starting position.
     if (opSubIndex == 0) {
       stepToFinal(aux, auxPos);
@@ -4709,8 +4722,8 @@ void modeTurn(Axis* main, Axis* aux) {
     }
     // Doing the pass cut.
     if (opSubIndex == 2) {
-      // In case we were pushed to the next opIndex before finishing the current one.
-      stepToFinal(aux, auxPos);
+      // In case we were pushed to the next opIndex before finishing the current one. Tapered: X follows Z.
+      stepToFinal(aux, auxPos + taperSteps(main->pos));
       stepToContinuous(main, posFromSpindle(main, spindlePosAvg, true));
       if (main->pos == mainEndStop) {
         opSubIndex = 3;
@@ -4718,7 +4731,9 @@ void modeTurn(Axis* main, Axis* aux) {
     }
     // Retracting the tool
     if (opSubIndex == 3) {
-      long auxPos = auxStartStop + auxSafeDistance;
+      // tapered and the tool came out of the material along the cut: retract from where it ended, so that Z can go
+      // back over the larger end in the air (into the material: the start end is the high one, as before)
+      long auxPos = auxStartStop + auxSafeDistance + (tapered && threadTaperDir > 0 ? taperSteps(mainEndStop) : 0);
       stepToFinal(aux, auxPos);
       if (aux->pos == auxPos) {
         opSubIndex = 4;

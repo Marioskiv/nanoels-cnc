@@ -26,3 +26,4 @@ node applog.js "$OUT/page.html" # the full app log: what the page writes, Settin
 node plans.js "$OUT/page.html" "$OUT/plans.json"
 python3 compare.py "$OUT/plans.json" "$OUT/lathe_sim"
 python3 flank.py "$OUT/lathe_sim" # thread flank infeed: the spindle sync of each pass
+python3 taper.py "$OUT/lathe_sim" # tapered threads (firmware 1.65): X follows Z, the retract clears the larger end

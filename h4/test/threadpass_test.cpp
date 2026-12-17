@@ -55,6 +55,10 @@ int main() {
       check(fabs(s / 2400.0 * 40000 - d * t) <= 40000 / 2400.0, "flank: shift = depth * tan(angle)", d, lround(deg * 10), s);
     }
   check(threadFlankSync(15000, 15000, 2400, 0) == 0, "flank: angle 0 is nothing", 0, 0, 0);
+  // firmware 1.65: tapered threads, radius = travel * taper / 2
+  check(threadTaperDu(16000, 1.0 / 16) == 500 && threadTaperDu(0, 0.0625) == 0 && threadTaperDu(5000, 0) == 0 && threadTaperDu(-5, 0.0625) == 0,
+      "taper: 1.6 mm at 1:16 = 0.05 mm radius", threadTaperDu(16000, 1.0 / 16), 0, 0);
+  for (long d = 0; d <= 300000; d += 997) check(labs(threadTaperDu(d, 0.0625) - lround(d / 32.0)) <= 1, "taper: d / 32", d, 0, threadTaperDu(d, 0.0625));
   check(threadPassPos(0, 1000, 1, 4) == 500, "first of 4: half the depth", 0, 0, threadPassPos(0, 1000, 1, 4));
   check(threadPassPos(0, 1000, 5, 0) == 1000, "no passes", 0, 0, 0);
   printf("threadpass: %d checks, %d failures\n", checks, fails);

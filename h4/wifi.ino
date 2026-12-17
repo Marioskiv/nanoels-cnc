@@ -345,7 +345,7 @@ String statusJson() {
     return isSet ? String(stepsToDu(a, s + a->originPos) / divisor, 4) : String("null");
   };
   json += ",\"lathe\":{\"pitch\":" + String(dupr / 10000.0, 4) + ",\"measure\":" + String(measure) +
-      ",\"starts\":" + String(starts) + ",\"flank\":" + String(threadFlank ? 1 : 0) + ",\"fa\":" + String(threadFlankDeg, 1) + ",\"passes\":" + String(turnPasses) + ",\"cone\":" + String(coneRatio, 5) +
+      ",\"starts\":" + String(starts) + ",\"flank\":" + String(threadFlank ? 1 : 0) + ",\"fa\":" + String(threadFlankDeg, 1) + ",\"tt\":" + String(threadTaper, 5) + ",\"td\":" + String(threadTaperDir) + ",\"passes\":" + String(turnPasses) + ",\"cone\":" + String(coneRatio, 5) +
       ",\"aux\":" + String(auxForward ? 1 : 0) + ",\"setup\":" + String(setupIndex) + ",\"op\":" + String(opIndex) +
       ",\"ang\":" + String(spindleModulo(spindlePos) * 360 / ENCODER_STEPS_FLOAT, 1) +
       ",\"zl\":" + stopJson(&z, z.leftStop, z.leftStop != LONG_MAX) + ",\"zr\":" + stopJson(&z, z.rightStop, z.rightStop != LONG_MIN) +
@@ -933,6 +933,10 @@ void handleLathe() {
     // firmware 1.64: the flank angle of this thread (degrees); an app that sends none gets 29.5 (60 degree threads)
     float a = server.hasArg("fa") ? server.arg("fa").toFloat() : 29.5f;
     threadFlankDeg = a > 0 && a <= THREAD_FLANK_MAX_DEG ? a : 29.5f;
+    // firmware 1.65: a tapered thread (tt: Ø change per length, td: -1 = into the material along the cut); none: straight
+    float t = server.hasArg("tt") ? server.arg("tt").toFloat() : 0;
+    threadTaper = t > 0 && t <= THREAD_TAPER_MAX ? t : 0;
+    threadTaperDir = server.hasArg("td") && server.arg("td").toInt() < 0 ? -1 : 1;
   }
   if (server.hasArg("starts")) setStarts(constrain(server.arg("starts").toInt(), 1, (int)STARTS_MAX));
   if (server.hasArg("passes")) setTurnPasses(constrain(server.arg("passes").toInt(), 1, (int)PASSES_MAX));
