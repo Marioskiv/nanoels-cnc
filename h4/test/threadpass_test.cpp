@@ -39,14 +39,22 @@ int main() {
   }
   check(threadPassPos(0, 1000, 0, 10) == 0, "pass 0", 0, 0, 0);
   // flank infeed: depth * tan(29.5 deg) along the thread, as spindle encoder steps of one lead
-  check(threadFlankSync(0, 15000, 2400) == 0 && threadFlankSync(500, 0, 2400) == 0 && threadFlankSync(-5, 15000, 2400) == 0, "flank: nothing", 0, 0, 0);
-  check(threadFlankSync(15000, 15000, 2400) == lround(0.5657727781877702 * 2400), "flank: depth = lead", threadFlankSync(15000, 15000, 2400), 0, 0);
+  check(threadFlankSync(0, 15000, 2400, THREAD_FLANK_TAN) == 0 && threadFlankSync(500, 0, 2400, THREAD_FLANK_TAN) == 0 && threadFlankSync(-5, 15000, 2400, THREAD_FLANK_TAN) == 0, "flank: nothing", 0, 0, 0);
+  check(threadFlankSync(15000, 15000, 2400, THREAD_FLANK_TAN) == lround(0.5657727781877702 * 2400), "flank: depth = lead", threadFlankSync(15000, 15000, 2400, THREAD_FLANK_TAN), 0, 0);
   for (long lead : {5000L, 15000L, 25400L, 40000L})
     for (long d = 0; d <= 20000; d += 37) {
-      long s = threadFlankSync(d, lead, 2400);
+      long s = threadFlankSync(d, lead, 2400, THREAD_FLANK_TAN);
       double mm = s / 2400.0 * lead; // back to du along the thread
       check(fabs(mm - d * 0.5657727781877702) <= lead / 2400.0, "flank: shift = depth * tan 29.5", d, lead, s);
     }
+  // firmware 1.64: the flank angle per thread (Tr 14.5, G 27 degrees)
+  for (double deg : {14.5, 27.0, 29.5})
+    for (long d = 0; d <= 20000; d += 41) {
+      double t = tan(deg * M_PI / 180.0);
+      long s = threadFlankSync(d, 40000, 2400, t);
+      check(fabs(s / 2400.0 * 40000 - d * t) <= 40000 / 2400.0, "flank: shift = depth * tan(angle)", d, lround(deg * 10), s);
+    }
+  check(threadFlankSync(15000, 15000, 2400, 0) == 0, "flank: angle 0 is nothing", 0, 0, 0);
   check(threadPassPos(0, 1000, 1, 4) == 500, "first of 4: half the depth", 0, 0, threadPassPos(0, 1000, 1, 4));
   check(threadPassPos(0, 1000, 5, 0) == 1000, "no passes", 0, 0, 0);
   printf("threadpass: %d checks, %d failures\n", checks, fails);
