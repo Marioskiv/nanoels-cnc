@@ -459,7 +459,7 @@ if(DEMO)(function(){
    line:S.running?lines[Math.min(lines.length-1,6+Math.floor(S.progress*pts.length))]:'',progress:S.progress,program:S.program,
    programLoaded:S.program?1:0,underruns:0,estop:0,running:S.running?1:0,fsTotal:10e6,fsUsed:4200,psram:2e6,heap:150000,
    wifi:'DEMO - no H4 connected, nothing moves',lcd:['DEMO','X '+S.x.toFixed(3),'Z '+S.z.toFixed(3),'C '+S.c.toFixed(2)],
-   restart:'',lzv:S.lzv,lxv:S.lxv,mode:S.running?9:S.mode,rpm:S.running?0:820,lathe:Object.assign({flank:0,fa:29.5},S.lt,{ang:(S.ang=(S.ang+29)%360),zm:S.z+S.dz,xm:S.x+S.dx,done:S.lt.done||0}),boot:1,
+   restart:'',lzv:S.lzv,lxv:S.lxv,mode:S.running?9:S.mode,rpm:S.running?0:820,lathe:Object.assign({flank:0,fa:29.5,tt:0,td:1},S.lt,{ang:(S.ang=(S.ang+29)%360),zm:S.z+S.dz,xm:S.x+S.dx,done:S.lt.done||0}),boot:1,
    homed:S.homed,mx:S.x-24.039,mz:S.z-10,homing:0,a2:1,in:7,act:[0,0,0],use:[1,1,0],log:S.log.length,
    diag:{isrUs:3.2,lateUs:0.6,late:0,rate:S.running?24000:0,limit:100000,steps:S.steps,movePulses:S.steps?120:0,movePulseMinUs:5.1,movePulseMaxUs:5.4,loopGapMs:1.2,loopLong:0,timer:'IRAM (runs while the flash is busy)'},benchN:S.benchN,bench:S.bench,fo:S.fo,ro:S.ro,wcs:'G54',rssi:-52,fw:'demo'}}
  const cfgItems=[{k:'xSteps',t:'l',v:2400,g:'X axis',l:'Motor steps per screw turn',u:'steps'},{k:'xScrew',t:'l',v:20000,g:'X axis',l:'Travel per screw turn',u:'du'},
@@ -1462,7 +1462,10 @@ const LTT={en:{tabs:{control:'CNC (G-code)',lathe:'Lathe',program:'G-code',h4:'H
    spring:'Spring pass (a clean last cut): START again with the same values; the earlier passes go through the air, the last one runs again at the final depth.',
    flankNo:'Flank infeed for this {a}° thread needs H4 firmware 1.64 or newer: this H4 cuts every flank infeed at 29.5° (right only for 60° threads), so it is cut radially (straight in).',
    flank:'Flank infeed {d}°: each pass starts a little later on the spindle, so the tool cuts with its leading edge (less chatter, a better finish); the last pass is {s} mm further along the thread. Usual from a 1.5 mm pitch up. Check it in the air first.',flankFw:'Flank infeed needs H4 firmware 1.18 or newer: this H4 would cut radially.',cust:'My own metric thread…',custD:'Own thread: nominal Ø (e.g. 20)',custP:'Own thread: pitch mm (e.g. 1.25)',custNote:'{n}: own metric thread; tolerances 6g / 6H from the ISO 965-1 formulas.',
-   g:{mc:'ISO metric coarse',mf:'ISO metric fine',uc:'UNC (inch)',uf:'UNF (inch)',g:'G pipe (BSP, 55°)',t:'Tr trapezoidal (30°)'}},
+   g:{mc:'ISO metric coarse',mf:'ISO metric fine',uc:'UNC (inch)',uf:'UNF (inch)',g:'G pipe (BSP, 55°)',r:'R / Rc tapered pipe (ISO 7, 55°, 1:16)',t:'Tr trapezoidal (30°)'},
+   taperM:'{n} tapered (ISO 7-1, 55°, {tpi} per inch, taper 1:16): Ø {f} at the face growing to Ø {e} at {l} mm; gauge Ø {D} at {g} mm from the face. First turn the taper (Taper first).',
+   taperF:'{n} tapered, inside (ISO 7-1, 55°, {tpi} per inch, taper 1:16): bore Ø {f} at the face (the gauge plane, Ø {D}) narrowing to Ø {e} at {l} mm. First bore the taper (Taper first).',
+   taperS:'{n} 1:16: Ø {f} at the face → Ø {e} at {l} mm.',taperGo:'Taper first',taperFw:'Tapered threads need H4 firmware 1.65 or newer.'},
   coneFrom:'From {a} to {b} over {l} mm (it starts where the tool stands).',startMark:'Start',more:'Details',dw:{face:'face',jaws:'jaws',centre:'X0 centre'},cn:{ang:'Half angle α {a}° (included {b}°) · taper 1:{k}.',angBtn:'Angle…',ratioBtn:'1:k…',ratioAsk:'Taper 1:k - k (e.g. 20 for 1:20): Ø changes 1 mm every k mm',
    pend:'With α {a}° (1:{k}) work out:',useS:'Ø small {v}',useB:'Ø large {v}',useL:'Length {v}',
    help:'Taper: how it is worked out',helpHtml:'<p>A taper has four values: <b>Ø large D</b>, <b>Ø small d</b>, <b>length L</b> and the angle. Give any three: the page works out the fourth.</p><p><b>Half angle α</b> (the angle of the cut against the axis; the compound slide angle of a manual lathe): <code>tan α = (D − d) / (2 L)</code>, so <code>α = atan((D − d) / (2 L))</code>. The included angle is 2α.</p><p><b>Taper 1:k</b> (the Ø changes 1 mm every k mm of length): <code>k = L / (D − d)</code>, and <code>tan α = 1 / (2 k)</code>.</p><p>From the angle: <code>d = D − 2 L tan α</code> · <code>D = d + 2 L tan α</code> · <code>L = (D − d) / (2 tan α)</code>.</p><p>{ex}</p><p>Tap <b>Angle…</b> (degrees) or <b>1:k…</b>, then the value to work out: Ø small, Ø large or length; the other two stay as they are.</p>',
@@ -1499,7 +1502,10 @@ const LTT={en:{tabs:{control:'CNC (G-code)',lathe:'Lathe',program:'G-code',h4:'H
    spring:'Πέρασμα καθαρισμού: ξανά ΕΚΚΙΝΗΣΗ με τις ίδιες τιμές· τα προηγούμενα περάσματα περνούν στον αέρα, το τελευταίο ξανά στο τελικό βάθος.',
    flankNo:'Η πλάγια είσοδος σε αυτό το σπείρωμα {a}° θέλει firmware H4 1.64 ή νεότερο: αυτό το H4 κάνει κάθε πλάγια είσοδο στις 29,5° (σωστό μόνο για σπειρώματα 60°), οπότε κόβεται ίσια.',
    flank:'Πλάγια είσοδος {d}°: κάθε πέρασμα ξεκινά λίγο αργότερα στην περιστροφή, ώστε το κοπτικό να κόβει με την μπροστινή κόψη (λιγότερο τρέμουλο, καλύτερο φινίρισμα)· το τελευταίο πέρασμα είναι {s} mm πιο μπροστά στο σπείρωμα. Συνηθίζεται από βήμα 1,5 mm και πάνω. Δοκίμασέ το πρώτα στον αέρα.',flankFw:'Η πλάγια είσοδος θέλει firmware H4 1.18 ή νεότερο: αυτό το H4 θα έκοβε ίσια.',cust:'Δικό μου μετρικό σπείρωμα…',custD:'Δικό μου σπείρωμα: ονομαστική Ø (π.χ. 20)',custP:'Δικό μου σπείρωμα: βήμα mm (π.χ. 1,25)',custNote:'{n}: δικό σου μετρικό σπείρωμα· ανοχές 6g / 6H από τους τύπους του ISO 965-1.',
-   g:{mc:'ISO μετρικά χοντρά',mf:'ISO μετρικά ψιλά',uc:'UNC (ίντσες)',uf:'UNF (ίντσες)',g:'G σωλήνα (BSP, 55°)',t:'Tr τραπεζοειδή (30°)'}},
+   g:{mc:'ISO μετρικά χοντρά',mf:'ISO μετρικά ψιλά',uc:'UNC (ίντσες)',uf:'UNF (ίντσες)',g:'G σωλήνα (BSP, 55°)',r:'R / Rc κωνικά σωλήνα (ISO 7, 55°, 1:16)',t:'Tr τραπεζοειδή (30°)'},
+   taperM:'{n} κωνικό (ISO 7-1, 55°, {tpi} ανά ίντσα, κώνος 1:16): Ø {f} στο πρόσωπο, μεγαλώνει σε Ø {e} στα {l} mm· Ø μέτρησης {D} στα {g} mm από το πρόσωπο. Πρώτα τόρνευσε τον κώνο (Πρώτα ο κώνος).',
+   taperF:'{n} κωνικό, εσωτερικό (ISO 7-1, 55°, {tpi} ανά ίντσα, κώνος 1:16): τρύπα Ø {f} στο πρόσωπο (επίπεδο μέτρησης, Ø {D}), στενεύει σε Ø {e} στα {l} mm. Πρώτα άνοιξε τον κώνο (Πρώτα ο κώνος).',
+   taperS:'{n} 1:16: Ø {f} στο πρόσωπο → Ø {e} στα {l} mm.',taperGo:'Πρώτα ο κώνος',taperFw:'Τα κωνικά σπειρώματα θέλουν firmware H4 1.65 ή νεότερο.'},
   coneFrom:'Από {a} σε {b} σε {l} mm (ξεκινά από εκεί που στέκεται το κοπτικό).',startMark:'Αρχή',more:'Λεπτομέρειες',dw:{face:'πρόσωπο',jaws:'σιαγόνες',centre:'X0 κέντρο'},cn:{ang:'Μισή γωνία α {a}° (ολική {b}°) · κωνικότητα 1:{k}.',angBtn:'Γωνία…',ratioBtn:'1:k…',ratioAsk:'Κωνικότητα 1:k - το k (π.χ. 20 για 1:20): η Ø αλλάζει 1 mm κάθε k mm',
    pend:'Με α {a}° (1:{k}) υπολόγισε:',useS:'Μικρή Ø {v}',useB:'Μεγάλη Ø {v}',useL:'Μήκος {v}',
    help:'Κώνος: πώς υπολογίζεται',helpHtml:'<p>Ο κώνος έχει τέσσερις τιμές: <b>μεγάλη Ø D</b>, <b>μικρή Ø d</b>, <b>μήκος L</b> και τη γωνία. Δώσε όποιες τρεις θέλεις: η σελίδα βγάζει την τέταρτη.</p><p><b>Μισή γωνία α</b> (η γωνία της κοπής ως προς τον άξονα· η γωνία του σβουριού στον χειροκίνητο τόρνο): <code>tan α = (D − d) / (2 L)</code>, άρα <code>α = atan((D − d) / (2 L))</code>. Η ολική γωνία είναι 2α.</p><p><b>Κωνικότητα 1:k</b> (η Ø αλλάζει 1 mm κάθε k mm μήκους): <code>k = L / (D − d)</code>, και <code>tan α = 1 / (2 k)</code>.</p><p>Από τη γωνία: <code>d = D − 2 L tan α</code> · <code>D = d + 2 L tan α</code> · <code>L = (D − d) / (2 tan α)</code>.</p><p>{ex}</p><p>Πάτα <b>Γωνία…</b> (μοίρες) ή <b>1:k…</b>, μετά την τιμή που θέλεις να βγει: μικρή Ø, μεγάλη Ø ή μήκος· οι άλλες δύο μένουν ως έχουν.</p>',
@@ -1543,6 +1549,9 @@ const LTTHR=(()=>{const L=[],M=(g,a)=>a.forEach(([d,p])=>L.push(['M'+d+' × '+p,
  U('uc',[['#10',4.826,24],['1/4',6.35,20],['5/16',7.9375,18],['3/8',9.525,16],['7/16',11.1125,14],['1/2',12.7,13],['9/16',14.2875,12],['5/8',15.875,11],['3/4',19.05,10],['7/8',22.225,9],['1',25.4,8]]);
  U('uf',[['#10',4.826,32],['1/4',6.35,28],['5/16',7.9375,24],['3/8',9.525,24],['7/16',11.1125,20],['1/2',12.7,20],['9/16',14.2875,18],['5/8',15.875,18],['3/4',19.05,16],['7/8',22.225,14],['1',25.4,12]]);
  [['1/8',9.728,28],['1/4',13.157,19],['3/8',16.662,19],['1/2',20.955,14],['5/8',22.911,14],['3/4',26.441,14],['7/8',30.201,14],['1',33.249,11],['1 1/4',41.91,11],['1 1/2',47.803,11],['2',59.614,11]].forEach(([n,d,t])=>L.push(['G'+n,d,I/t,'g','g']));
+ // app 1.95, firmware 1.65: ISO 7-1 tapered pipe threads R (outside) / Rc (inside), 55°, taper 1:16. Gauge Ø (major
+ // Ø at the gauge plane) and pitch as G; gauge length; thread length for a tight joint (Engineering ToolBox, ISO 7-1).
+ [['1/8',9.728,28,4,6.9],['1/4',13.157,19,6,9.9],['3/8',16.662,19,6.4,10.4],['1/2',20.955,14,8.2,13.5],['3/4',26.441,14,9.5,14],['1',33.249,11,10.4,16.8],['1 1/4',41.91,11,12.7,17.3],['1 1/2',47.803,11,12.7,17.3],['2',59.614,11,15.9,17.8]].forEach(([n,d,t,g,l])=>L.push(['R'+n,d,I/t,'r','r',g,l]));
  [[8,1.5],[10,2],[12,3],[14,3],[16,4],[18,4],[20,4],[22,5],[24,5],[26,5],[28,5],[30,6],[32,6],[36,6],[40,7]].forEach(([d,p])=>L.push(['Tr'+d+' × '+p,d,p,'t','t']));
  return L})();
 // The list before app 1.23 kept the chosen thread as a place in it: those places, by name.
@@ -1551,7 +1560,7 @@ const LTTHR_OLD=['M3 × 0.5','M4 × 0.7','M5 × 0.8','M6 × 1','M8 × 1.25','M8 
 // Flank infeed: half the thread's angle less 0.5° (the trailing flank is cleaned by that): 29.5° for 60° threads
 // (metric, UNC/UNF, own metric), 14.5° for Tr (30°), 27° for G (55°). The H4 takes the angle since firmware 1.64
 // (/status lathe.fa); an older H4 cuts every flank infeed at 29.5°, so there Tr and G are cut radially (app 1.90/1.91).
-const ltFlankDeg=v=>{const r=ltThrRow(v),k=r&&r[3];return k=='t'?14.5:k=='g'?27:29.5};
+const ltFlankDeg=v=>{const r=ltThrRow(v),k=r&&r[3];return k=='t'?14.5:k=='g'||k=='r'?27:29.5};
 const ltFlankOk=v=>ltFlankDeg(v)==29.5||!!(st.lathe&&st.lathe.fa!==undefined);
 function ltThrRow(v){if(v.thr==='c'){const c=v.cust;return c&&c.D>0&&c.P>0?['M'+(+c.D)+' × '+(+c.P),+c.D,+c.P,'m','c']:null}
  return v.thr?LTTHR.find(t=>t[0]===v.thr)||null:null}
@@ -1562,10 +1571,13 @@ const ltTrAc=P=>P<=1.5?0.15:P<=5?0.25:P<=12?0.5:1;
 function ltThr(row,int){if(!row)return null;const [n,D,P,k]=row,r=x=>+x.toFixed(3),iso=k=='m',t=iso?ltIsoTol(P):null;
  let lo,hi,fin;
  if(k=='g'){const h=1.280654*P;if(int){lo=hi=D-h;fin=D}else{lo=hi=D;fin=D-h}}
+ // R / Rc: the Ø at the face. Outside (R) the gauge plane is the gauge length in from the small end (the face);
+ // inside (Rc) it is at the face (the mouth). The thread grows (R) / narrows (Rc) by 1:16 towards the chuck.
+ else if(k=='r'){const h=1.280654*P,Df=int?D:D-row[5]/16;if(int){lo=hi=Df-h;fin=Df}else{lo=hi=Df;fin=Df-h}}
  else if(k=='t'){const ac=ltTrAc(P);if(int){lo=hi=D-P;fin=D+2*ac}else{lo=hi=D;fin=D-P-2*ac}}
  else if(int){lo=D-1.0825*P;hi=lo+(iso?t[2]/1000:0);fin=D}
  else{hi=D+(iso?t[0]/1000:0);lo=hi-(iso?t[1]/1000:0);fin=D-1.22687*P}
- return {n,P,k,int,lo:r(lo),hi:r(hi),mid:r((lo+hi)/2),fin:r(fin),iso,own:row[4]=='c',ang:k=='g'?55:k=='t'?30:60,drill:r(Math.round((D-P)*10)/10)}}
+ return {n:k=='r'&&int?n.replace(/^R/,'Rc'):n,P,k,int,lo:r(lo),hi:r(hi),mid:r((lo+hi)/2),fin:r(fin),iso,own:row[4]=='c',ang:k=='g'||k=='r'?55:k=='t'?30:60,taper:k=='r'?1/16:0,D,lg:row[5],lt:row[6],drill:r(Math.round((D-P)*10)/10)}}
 const LTPRE={7:LTTHR,
  3:[['MT0',0.05205],['MT1',0.04988],['MT2',0.04995],['MT3',0.05020],['MT4',0.05194],['MT5',0.05263],['1:20',0.05],['1:10',0.1],['7:24',7/24],['1:50',0.02]],
  8:[['Ø 10',10],['Ø 12',12],['Ø 16',16],['Ø 20',20],['Ø 25',25],['Ø 30',30],['Ø 40',40]]};
@@ -1636,7 +1648,7 @@ function ltForm(){const L=ltT(),m=ltCur(),v=ltV[m],F=LTF[m];if(!F)return;const g
   :`<div class="f"><label data-l="${f[0]}">${ltLabel(f,m)}</label><div class="step"><button type="button" data-k="${f[0]}" ${ltArrow(f[0],0)}</button><button type="button" class="numv" data-k="${f[0]}">${ltFmt(ltDisp(f[0],v[f[0]]),f[3])}</button><button type="button" data-k="${f[0]}" ${ltArrow(f[0],1)}</button></div></div>`;
  const grp=(g,title,cls)=>{const fs=F.filter(f=>f[5]==g&&ltShown(f));return fs.length?`<div class="ltg ${cls}"><h4>${title}${g=='x'?(m==7?`<button type="button" class="ltxr" data-prep="1">${L.thr.prep} ›</button>`:'<button type="button" class="ltxr" title="Ø / R" onclick="tab(\'settings\');setShow(\'look\')">Ø / R ⚙</button>'):''}</h4><div class="ltgf">${fs.map(fld).join('')}</div></div>`:''};
  const opt=(p,i)=>`<option value="${i}"${(m==7?LTTHR[i][0]===v.thr:ltPre[m]===String(i))?' selected':''}>${p[0]}</option>`;
- const pre=!LTPRE[m]?'':m==7?`<select id="ltPre" class="sel ltpre" aria-label="${L.f.preset}"><option value="">${L.f.preset}…</option><option value="c"${v.thr==='c'?' selected':''}>${v.thr==='c'&&ltThrRow(v)?ltThrRow(v)[0]+' · ':''}${L.thr.cust}</option>${['mc','mf','uc','uf','g','t'].map(g=>`<optgroup label="${L.thr.g[g]}">${LTTHR.map((p,i)=>p[4]==g?opt(p,i):'').join('')}</optgroup>`).join('')}</select>`
+ const pre=!LTPRE[m]?'':m==7?`<select id="ltPre" class="sel ltpre" aria-label="${L.f.preset}"><option value="">${L.f.preset}…</option><option value="c"${v.thr==='c'?' selected':''}>${v.thr==='c'&&ltThrRow(v)?ltThrRow(v)[0]+' · ':''}${L.thr.cust}</option>${['mc','mf','uc','uf','g','r','t'].map(g=>`<optgroup label="${L.thr.g[g]}">${LTTHR.map((p,i)=>p[4]==g?opt(p,i):'').join('')}</optgroup>`).join('')}</select>`
   :`<select id="ltPre" class="sel ltpre" aria-label="${L.f.preset}"><option value="">${L.f.preset}…</option>${LTPRE[m].map(opt).join('')}</select>`;
  $('ltForm').innerHTML=`${zero}<div class="lthead"><h3>${L.step2}<button type="button" class="ltopb" id="ltOpBtn"${st.on?' disabled':''}><svg viewBox="0 0 40 31" aria-hidden="true">${(LTOPS.find(o=>o[0]==m)||LTOPS[1])[1]}</svg><span>${L.t[m]}</span><span class="ar">▼</span></button></h3><button type="button" class="ltrecb" data-rc="open">${L.rc.btn} (${ltRec.steps.length})</button>${pre}</div><div class="ltgroups">${grp('z',L.zx,'ltgz')}${grp('x',ltRad()?L.xxr:L.xx,'ltgx')}</div>${grp('c',L.cx,'ltgc')}<div class="ltinfo" id="ltInfo"></div>`;
  $('ltForm').querySelectorAll('.ltgz').forEach(e=>e.style.setProperty('--c',AXC.Z));$('ltForm').querySelectorAll('.ltgx').forEach(e=>e.style.setProperty('--c',AXC.X));
@@ -1651,6 +1663,9 @@ $('ltForm').addEventListener('click',async e=>{const b=e.target.closest('button'
  // Thread preparation: the Turning form, set to make the part (male) or the hole (female) the thread needs, over
  // the thread's length; the tolerance stays shown there. START there does the turning; then back to Thread.
  if(b.dataset.part){partSheet();return}
+ if(b.dataset.tprep){if(st.on)return;const t=ltThr(ltThrRow(v),v.side==1);if(!t||!t.taper)return;const C=ltV[3],a=+t.mid,e=a+(t.int?-1:1)*v.len*t.taper;
+  C.side=t.int?1:0;C.len=+(+v.len).toFixed(3);C.dbig=+Math.max(a,e).toFixed(3);C.dsmall=+Math.min(a,e).toFixed(3);C.big=t.int?1:0;C.dir=0;delete C.cnA;delete C.ch;
+  ltPre[3]='';ltSave();ltOp=3;ltForm();if(st.lathe)ltShow();return}
  if(b.dataset.prep){if(st.on)return;const t=ltThr(ltThrRow(v),v.side==1),T=ltV[4],int=v.side==1;
   T.side=int?1:0;T.za=v.za;T.len=v.len;T.dfin=t?t.mid:+v.dnom;
   if(int?!(T.dstock<T.dfin):!(T.dstock>T.dfin))T.dstock=+(T.dfin+(int?-2:2)).toFixed(3);
@@ -1681,7 +1696,9 @@ $('ltForm').addEventListener('click',async e=>{const b=e.target.closest('button'
  if(b.classList.contains('numv')){ltPad(ltLabel(f,m),ltDisp(k,v[k]),f[1]=='o',n=>{if(n===''&&f[1]!='o')return;if(f[3]==0)n=Math.max(1,Math.round(n));ltSet(m,k,toV(n))});return}
  let n=(v[k]===''?(k=='zstop'?+(+(st.z||0)).toFixed(1):0):+ltDisp(k,v[k]))+f[4]*b.dataset.d;n=+n.toFixed(5);if(f[3]==0||k=='feed'||k=='pitch'||k=='speed')n=Math.max(f[3]==0?1:f[4],n);if(k=='cx'||k=='cz')n=Math.max(0,n);ltSet(m,k,toV(n))});
 // a thread from the list (or the own one) sets the pitch, what to make first (its middle) and the final Ø
-const ltThrUse=v=>{const t=ltThr(ltThrRow(v),v.side==1);if(!t)return;v.pitch=+t.P.toFixed(4);v.dnom=t.mid;v.dthr=t.fin};
+const ltThrUse=v=>{const t=ltThr(ltThrRow(v),v.side==1);if(!t)return;v.pitch=+t.P.toFixed(4);v.dnom=t.mid;v.dthr=t.fin;if(t.taper)v.len=t.lt};
+// tapered thread (R / Rc): taper per length, 0 for a straight one
+const ltThrTaper=v=>{const r=ltThrRow(v);return r&&r[3]=='r'?1/16:0};
 $('ltForm').addEventListener('change',e=>{const m=ltCur(),v=ltV[m],t=e.target;if(t.dataset.adv){ltV[t.dataset.adv]=+t.value;ltSave();ltInfo();return}if(t.id!='ltPre')return;ltPre[m]=t.value;if(m==7&&t.value==='')v.thr='';
  // own metric thread: nominal Ø, then pitch, on the page's keypad; Cancel keeps what was chosen before
  if(m==7&&t.value=='c'){const L=ltT(),c=v.cust||{},back=()=>{ltForm();if(st.lathe)ltShow()};
@@ -1713,7 +1730,10 @@ function ltPlan(){const m=ltCur(),v=ltV[m],q={mode:m},lo=Math.min,hi=Math.max,di
  if(m==5){const xb=dia?R(v.dfinf):v.xin;q.pitch=(xb>=X0?1:-1)*v.feed;q.passes=v.passes;q.aux=1;q.zr=v.za;q.zl=v.za+v.zdep;q.xr=lo(X0,xb);q.xl=hi(X0,xb);q.start=[v.za,X0];q.xb=xb}
  // the H4's cone: X follows Z; aux 1 = the diameter grows towards the chuck (whichever way Z goes)
  if(m==3){q.pitch=(v.dir?-1:1)*v.feed;q.cone=Math.abs(v.dbig-v.dsmall)/v.len;q.aux=v.big==1?0:1;q.xl=q.xr='';const z=st.z||0;if(v.dir){q.zr=z-v.len;q.zl=''}else{q.zl=z+v.len;q.zr=''}}
- if(m==7){const xa=R(v.dnom),xb=R(v.dthr);q.pitch=(v.hand?-1:1)*v.pitch;q.starts=v.starts;q.passes=v.passes;q.flank=v.infeed==1&&ltFlankOk(v)?1:0;q.fa=ltFlankDeg(v);q.aux=in_?0:1;q.zr=v.za;q.zl=v.za+v.len;q.xr=lo(xa,xb);q.xl=hi(xa,xb);q.start=[v.hand?q.zl:q.zr,xa];q.xb=xb}
+ if(m==7){const tp=ltThrTaper(v),ts=tp&&v.hand?(in_?-1:1)*v.len*tp:0,xa=R(+v.dnom+ts),xb=R(+v.dthr+ts);
+  // tapered: the stops are the Ø at the end where the pass starts; X follows Z (firmware 1.65); td -1 for a left hand
+  // thread, which starts at the large (R) / small (Rc) end and goes into the material along the cut
+  if(tp){q.tt=tp;q.td=v.hand?-1:1}q.pitch=(v.hand?-1:1)*v.pitch;q.starts=v.starts;q.passes=v.passes;q.flank=v.infeed==1&&ltFlankOk(v)?1:0;q.fa=ltFlankDeg(v);q.aux=in_?0:1;q.zr=v.za;q.zl=v.za+v.len;q.xr=lo(xa,xb);q.xl=hi(xa,xb);q.start=[v.hand?q.zl:q.zr,xa];q.xb=xb}
  if(m==6){const xb=dia?R(v.dfinp):(in_?-v.depth:v.depth);q.pitch=(xb>=X0?1:-1)*v.feed;q.passes=v.passes;q.xr=lo(X0,xb);q.xl=hi(X0,xb);q.start=[null,X0];q.xb=xb}
  // negative pitch: the H4 ends each pass at the face, so the convex form is a dome on the end of the part
  if(m==8){q.pitch=-v.feed;q.passes=v.passes;q.aux=v.shape?0:1;q.zr=v.za;q.zl=v.za+v.rz;q.xr=X0;q.xl=X0+v.rx;q.start=[v.za,X0]}
@@ -1728,6 +1748,7 @@ function ltCheck(){const L=ltT(),m=ltCur(),v=ltV[m],E=L.err,F=LTF[m].filter(ltSh
  for(const f of F)if(f[1]=='n'&&/^d/.test(f[0])&&v[f[0]]<0)return E.dia;
  for(const k of ['len','zdep','rz','rx','tdep','depth','xin'])if(F.some(f=>f[0]==k)&&!(v[k]>0))return E.len;
  if(m==3&&!(v.dbig>v.dsmall))return E.cone;
+ if(m==7&&ltThrTaper(v)&&!(st.lathe&&st.lathe.tt!==undefined))return L.thr.taperFw;
  if((+v.cx||0)<0||(+v.cz||0)<0)return L.safeNeg;
  if(m==4||m==6){const fin=m==4?v.dfin:v.dfinp;if(fin==v.dstock)return E.same;
   if((fin>v.dstock)!=(v.side==1))return E.side.replace('{w}',v.side==1?E.larger:E.smaller)}
@@ -1757,6 +1778,9 @@ function ltInfo(){if(!$('ltInfo')||!st.lathe)return;const L=ltT(),m=ltCur(),v=lt
     out.push((t.int?T.blankF:T.blankM).replace('{n}',t.n).replace('{lo}',d2(t.lo)).replace('{hi}',d2(t.hi)).replace('{mid}',d2(t.mid)).replace('{drill}',t.drill));
     if(v.dnom<t.lo-1e-6||v.dnom>t.hi+1e-6)out.push('<b class="bad">'+T.out.replace('{d}',d2(v.dnom)).replace('{lo}',d2(t.lo)).replace('{hi}',d2(t.hi))+'</b>')}
    else if(t)out.push((t.int?T.nomF:T.nomM).replace('{n}',t.n).replace('{d}',d2(t.mid)));
+   if(t&&t.taper){const d3=x=>(+x).toFixed(3),e=t.int?t.fin-v.len*t.taper:t.mid+v.len*t.taper,e2=t.int?t.mid-v.len*t.taper:t.mid+v.len*t.taper;
+    out.push('<b>'+T.taperS.replace('{n}',t.n).replace('{f}',d3(t.mid)).replace('{e}',d3(e2)).replace('{l}',d3(v.len))+'</b> <button type="button" class="ltgdok" data-tprep="1">'+T.taperGo+' ›</button>');
+    out.push((t.int?T.taperF:T.taperM).replace('{n}',t.n).replace('{tpi}',Math.round(25.4/t.P)).replace('{f}',d3(t.int?t.mid:t.mid)).replace('{e}',d3(e2)).replace('{l}',d3(v.len)).replace('{D}',d3(t.D)).replace('{g}',t.lg))}
    if(t)out.push(T.tool.replace('{a}',t.ang)+(t.k=='t'?' '+T.trHeavy:''));
    {const D=Math.abs(v.dthr-v.dnom)/2,n=Math.max(1,+v.passes);out.push(T.depth.replace('{t}',f3(D)).replace('{p}',n).replace('{a}',f3(D*Math.sqrt(1/n))).replace('{b}',f3(D*(1-Math.sqrt((n-1)/n)))))}
    // relief groove a little past the root (male) / the major Ø (female), about two pitches wide; chamfer to that Ø

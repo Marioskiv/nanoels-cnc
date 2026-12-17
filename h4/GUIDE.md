@@ -384,6 +384,10 @@ program runs.
   a nut / bolt and run START again with a final Ø 0.05 smaller (male) or larger (female) if it is tight; START again
   with the same values is a spring pass (the earlier passes run in the air). Both rely on the H4 keeping the thread
   in step with the spindle between runs: check it in the air first (two runs, the same groove).
+  **Tapered pipe threads R / Rc** (ISO 7-1, 55°, taper 1:16; firmware 1.65, app 1.95): in the list under "R / Rc".
+  The form takes the Ø at the face and the thread length for a tight joint; **Taper first** fills the Taper operation
+  with the cone to turn (R) or bore (Rc) before the thread. During each pass X follows Z by 1:16 (`/lathe` `tt`, `td`);
+  the retract clears the larger end before Z goes back. The drawing shows the thread straight.
   **Infeed** (firmware 1.18): *Radial* (as before) or *Flank*: each pass also moves along the thread by its
   depth × tan of the flank angle, in the direction of the cut: 29.5° for 60° threads (metric, UNC/UNF); since
   firmware 1.64 (app 1.91) the app sends the angle of each thread, 14.5° for Tr (30°) and 27° for G (55°) (an older
