@@ -15,13 +15,15 @@ long threadPassPos(long start, long end, long k, long n) {
 }
 
 // Flank infeed (an option, threadFlank): besides going deeper, each pass moves along the thread by its depth from
-// the start times tan 29.5 degrees, in the direction of the cut, so the tool cuts with its leading edge (less chatter,
+// the start times tan of the flank angle (29.5 degrees for a 60 degree thread; since firmware 1.64 the app sends it
+// per thread: 14.5 for Tr 30 degrees, 27 for G 55 degrees), in the direction of the cut, so the tool cuts with its leading edge (less chatter,
 // a better finish, less wear; the trailing flank is cleaned by the 0.5 degree left). The tool still starts at the
 // same Z: the pass starts that much later on the spindle instead (the helix is the same, shifted). Returned in
 // encoder steps, to add to the pass's spindle sync. depthDu: depth of this pass from the start; leadDu: travel per
-// spindle turn (pitch * starts).
-#define THREAD_FLANK_TAN 0.5657727781877702 // tan(29.5 degrees)
-long threadFlankSync(long depthDu, long leadDu, long encoderSteps) {
-  if (leadDu <= 0 || depthDu <= 0 || encoderSteps <= 0) return 0;
-  return lround(double(depthDu) * THREAD_FLANK_TAN / double(leadDu) * double(encoderSteps));
+// spindle turn (pitch * starts); tanA: tan of the flank angle.
+#define THREAD_FLANK_TAN 0.5657727781877702 // tan(29.5 degrees): 60 degree threads, and when the app sends no angle
+#define THREAD_FLANK_MAX_DEG 30.0           // the largest flank angle the app may send (half of a 60 degree thread)
+long threadFlankSync(long depthDu, long leadDu, long encoderSteps, double tanA = THREAD_FLANK_TAN) {
+  if (leadDu <= 0 || depthDu <= 0 || encoderSteps <= 0 || !(tanA > 0)) return 0;
+  return lround(double(depthDu) * tanA / double(leadDu) * double(encoderSteps));
 }
