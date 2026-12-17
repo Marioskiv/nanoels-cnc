@@ -413,6 +413,7 @@ final class UpdateCheck {
     // (the installer's screen opened by this app and waiting for its answer) some installers, Huawei's on Android 7,
     // stayed at "Installing..." when Android stopped this app to replace it. The older way stays as the fallback.
     private static void sessionInstall(MainActivity activity, File apk, String version, Progress progress) {
+        final boolean owner = Owner.is(activity);
         try {
             PackageInstaller pi = activity.getPackageManager().getPackageInstaller();
             PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
@@ -438,7 +439,10 @@ final class UpdateCheck {
                     if (sessionId != id) return;
                     // from 80 % the file is all with Android, which waits for "Install" on its own screen: say so
                     // (until 1.65 "installs 90 %" covered it and looked as if it were still installing)
-                    if (pr >= 0.8f) progress.set(Tr.t(activity, "Step 3 of 3: Android waits for you: press Install on its screen (if it is not in front: the square key, Package installer).",
+                    // a Device Owner app (1.84): Android asks nothing, it installs and this app closes and opens again (1.85)
+                    if (owner) progress.set(Tr.t(activity, "Step 3 of 3: Android installs " + version + " (no question). This app closes and opens again by itself.",
+                            "Βήμα 3 από 3: το Android εγκαθιστά την " + version + " (χωρίς ερώτηση). Το app κλείνει και ξανανοίγει μόνο του."), Math.round(pr * 100));
+                    else if (pr >= 0.8f) progress.set(Tr.t(activity, "Step 3 of 3: Android waits for you: press Install on its screen (if it is not in front: the square key, Package installer).",
                             "Βήμα 3 από 3: το Android περιμένει εσένα: πάτα Εγκατάσταση στη δική του οθόνη (αν δεν φαίνεται: το τετράγωνο πλήκτρο, Πρόγραμμα εγκατάστασης)."), -1);
                     else progress.set(Tr.t(activity, "Step 3 of 3: Android takes " + version, "Βήμα 3 από 3: το Android παίρνει την " + version), Math.round(pr * 100));
                 }
@@ -465,7 +469,9 @@ final class UpdateCheck {
                         .putLong("installAt", System.currentTimeMillis()).commit();
                 ExitWatch.event(activity, version + " handed to Android (session)", "η " + version + " δόθηκε στο Android (session)");
                 s.commit(pending.getIntentSender());
-                progress.set(Tr.t(activity, "Step 3 of 3: Android asks \"Install?\": press Install (tablet upright). Then this app closes and H4 CNC " + version + " opens by itself.",
+                if (owner) progress.set(Tr.t(activity, "Step 3 of 3: Android installs " + version + " (no question). This app closes and opens again by itself.",
+                        "Βήμα 3 από 3: το Android εγκαθιστά την " + version + " (χωρίς ερώτηση). Το app κλείνει και ξανανοίγει μόνο του."), -1);
+                else progress.set(Tr.t(activity, "Step 3 of 3: Android asks \"Install?\": press Install (tablet upright). Then this app closes and H4 CNC " + version + " opens by itself.",
                         "Βήμα 3 από 3: το Android ρωτά «Εγκατάσταση;»: πάτα Εγκατάσταση (tablet όρθιο). Μετά αυτό το app κλείνει και το H4 CNC " + version + " ανοίγει μόνο του."), -1);
             } catch (Exception e) {
                 s.abandon();
