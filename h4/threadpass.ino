@@ -23,7 +23,7 @@ long threadPassPos(long start, long end, long k, long n) {
 // spindle turn (pitch * starts); tanA: tan of the flank angle.
 #define THREAD_FLANK_TAN 0.5657727781877702 // tan(29.5 degrees): 60 degree threads, and when the app sends no angle
 #define THREAD_FLANK_MAX_DEG 30.0           // the largest flank angle the app may send (half of a 60 degree thread)
-long threadFlankSync(long depthDu, long leadDu, long encoderSteps, double tanA = THREAD_FLANK_TAN) {
+long threadFlankSync(long depthDu, long leadDu, long encoderSteps, double tanA) {
   if (leadDu <= 0 || depthDu <= 0 || encoderSteps <= 0 || !(tanA > 0)) return 0;
   return lround(double(depthDu) * tanA / double(leadDu) * double(encoderSteps));
 }
