@@ -3,12 +3,16 @@
 // screens opened, commands sent, messages shown, page errors, updates, and every time the app or its screen
 // stopped answering (a freeze, with where the app was stuck). Kept in the app's own files on this tablet only
 // (about 2 × 256 KB, the oldest part goes first). Settings, App log shows it and can copy or send it.
+// App 1.83: the file is in the app's folder that a computer reads over adb (Android/data/com.marioskiv.h4cnc/files,
+// "adb pull"), and every line also goes to Android's log (logcat, tag H4CNC: "adb logcat -s H4CNC"), so a problem
+// on the tablet at the machine can be read from the workshop computer as it happens.
 // https://github.com/Marioskiv/nanoels-cnc
 // Copyright (c) 2026 Marioskiv
 // SPDX-License-Identifier: MIT
 package com.marioskiv.h4cnc;
 
 import android.content.Context;
+import android.util.Log;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -44,7 +48,23 @@ final class AppLog {
     static void init(Context c) {
         if (dir == null) {
             ctx = c.getApplicationContext();
-            dir = ctx.getFilesDir();
+            File ext = null;
+            try {
+                ext = ctx.getExternalFilesDir(null);   // readable over adb; null when there is no shared storage
+            } catch (Exception ignored) {
+            }
+            File in = ctx.getFilesDir();
+            if (ext != null && (ext.isDirectory() || ext.mkdirs())) {
+                // the log of the versions before 1.83 comes along (once)
+                for (String n : new String[]{OLD, FILE}) {
+                    File from = new File(in, n), to = new File(ext, n);
+                    if (from.exists() && !to.exists()) copy(from, to);
+                    if (from.exists() && to.exists()) from.delete();
+                }
+                dir = ext;
+            } else {
+                dir = in;
+            }
             version = BuildInfo.version(c);
         }
     }
@@ -76,7 +96,19 @@ final class AppLog {
         return ctx == null ? en : Tr.t(ctx, en, el);
     }
 
+    private static void copy(File from, File to) {
+        try (FileInputStream i = new FileInputStream(from); FileOutputStream o = new FileOutputStream(to)) {
+            byte[] b = new byte[65536];
+            for (int n; (n = i.read(b)) > 0; ) o.write(b, 0, n);
+        } catch (Exception ignored) {
+        }
+    }
+
     private static synchronized void write(String line) {
+        try {
+            Log.i("H4CNC", line.trim());   // also in Android's log: adb logcat -s H4CNC
+        } catch (Exception ignored) {
+        }
         try {
             File f = new File(dir, FILE);
             if (f.length() > MAX) {
