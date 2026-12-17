@@ -104,6 +104,32 @@ installs the app, the first time and at every update. With the rotation locked i
 stays at "Installing..." and never finishes (found on a MediaPad T3 7 and a MediaPad M3 Lite 10); with Auto-rotate
 on it finishes also with the tablet mounted sideways on the machine.
 
+## From the workshop computer (app 1.84)
+
+The app answers a computer of the same network on port **8090** (only local-network addresses), also after the
+tablet restarts (adb over WiFi does not survive a restart without root):
+
+- `GET /status` — app version, tablet, WiFi signal, memory, Device Owner, Play Store / verifier state, the last update;
+- `GET /log?n=500` — the app log, newest first; `GET /logcat?n=1000` — Android's log of the app (errors with stack);
+- `POST /update` — look for an app update now and install it, only while the H4 stands (not ON, no program, Idle,
+  nothing jogging, C not turning as the spindle);
+- `POST /owner/release` — see below.
+
+From 1.83 every app log line is also in Android's log (`adb logcat -s H4CNC`) and in
+`Android/data/com.marioskiv.h4cnc/files/applog.txt`.
+
+### The app as the tablet's Device Owner (optional)
+
+On a tablet that only runs the H4, the app can be Android's **Device Owner**: its updates then install without the
+"Install?" screen, also after a restart. An automatic check installs a newer version by itself only while the H4
+stands; otherwise it is offered as before. Android allows it only on a tablet without any account (remove the Google
+account first), once, over adb:
+
+    adb shell dpm set-device-owner com.marioskiv.h4cnc/.AdminReceiver
+
+Only the app can give it up again (`POST /owner/release` from the computer), or a factory reset. While it is the
+Device Owner the app cannot be uninstalled from the tablet's settings.
+
 ## When the app closed by itself
 
 From app 1.34 the app notes every 10 s that it runs, whether it is on screen and the tablet's free memory, and
