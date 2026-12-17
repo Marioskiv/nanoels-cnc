@@ -125,6 +125,13 @@ final class UpdateCheck {
 
     // manual: always, and it also says when this is already the newest version or GitHub cannot be reached
     static void check(final MainActivity activity, final boolean manual) {
+        check(activity, manual, false);
+    }
+
+    // force (app 1.84, Remote /update): asked from the workshop computer; a newer version is installed at once, without
+    // the offer (silently when the app is the Device Owner). An automatic check of a Device Owner app installs a newer
+    // version by itself too, but only while the H4 stands (not ON, no program, Idle); otherwise it is offered as before.
+    static void check(final MainActivity activity, final boolean manual, final boolean force) {
         final SharedPreferences prefs = activity.getSharedPreferences("h4", Context.MODE_PRIVATE);
         if (busy) return;
         busy = true;
@@ -157,6 +164,25 @@ final class UpdateCheck {
                     bestUrl = url;
                 }
                 prefs.edit().putLong("updateCheck", System.currentTimeMillis()).apply();
+                if (force && best == null) {
+                    Remote.lastUpdate = "no newer version than " + current;
+                    ExitWatch.event(activity, "update asked from the computer: " + current + " is the newest", "ενημέρωση από τον υπολογιστή: η " + current + " είναι η νεότερη");
+                    return;
+                }
+                if (best != null && (force || (!manual && Owner.is(activity)))) {
+                    final String v = best, u = bestUrl;
+                    String busy = Remote.h4Busy(activity);
+                    if (busy == null) {
+                        Remote.lastUpdate = v + ": installing" + (Owner.is(activity) ? " (Device Owner, no question)" : "");
+                        ExitWatch.event(activity, "update " + v + " installed by itself" + (force ? " (asked from the computer)" : "") + (Owner.is(activity) ? ", Device Owner" : ""),
+                                "η ενημέρωση " + v + " μπαίνει μόνη της" + (force ? " (από τον υπολογιστή)" : "") + (Owner.is(activity) ? ", Device Owner" : ""));
+                        activity.runOnUiThread(() -> install(activity, u, v));
+                        return;
+                    }
+                    Remote.lastUpdate = v + ": not installed by itself: " + busy;
+                    ExitWatch.event(activity, "update " + v + " not installed by itself: " + busy, "η ενημέρωση " + v + " δεν μπήκε μόνη της: " + busy);
+                    if (force) return;
+                }
                 if (best != null && !manual && best.equals(prefs.getString("laterVersion", ""))
                         && System.currentTimeMillis() - prefs.getLong("laterAt", 0) < LATER_MS) {
                     long h = (LATER_MS - (System.currentTimeMillis() - prefs.getLong("laterAt", 0))) / 3600000;
@@ -316,7 +342,8 @@ final class UpdateCheck {
                         "η " + version + " κατέβηκε (" + apk.length() / 1024 + " kB)" + (problem == null ? "" : ", απορρίφθηκε: " + problem));
                 activity.runOnUiThread(() -> {
                     if (problem == null) {
-                        if (WAY_INTENT.equals(way(activity))) {
+                        // a Device Owner app installs through the session: Android then asks nothing (app 1.84)
+                        if (WAY_INTENT.equals(way(activity)) && !Owner.is(activity)) {
                             progress.dismiss();  // Android's own installer screen shows its progress
                             openInstaller(activity, apk, version);
                         } else {

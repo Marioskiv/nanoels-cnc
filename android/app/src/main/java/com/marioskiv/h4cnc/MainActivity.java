@@ -187,6 +187,12 @@ public class MainActivity extends Activity {
                     android.widget.Toast.LENGTH_LONG).show(), 1500);
         }
         UpdateCheck.maybeCheck(this);  // a few seconds after the app opens, each time (and says when an install did not go through)
+        Remote.start(this);            // app 1.84: status, log and update for the workshop computer, port 8090 (Remote.java)
+    }
+
+    // the H4 address the app uses now (Remote: is the H4 standing before an update)
+    String h4Address() {
+        return address;
     }
 
     // A WiFi without internet (e.g. one only for the H4): Android may then send the app's traffic over mobile data
