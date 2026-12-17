@@ -34,8 +34,8 @@ for pitch, xs, xe, tt, td in [(1.814, -10.0, -9.0, 1 / 16, 1), (1.814, -10.0, -1
             got = abs(x - x0)
             worst = max(worst, abs(got - want))
         ok(worst < 0.004, f'pass {op} pitch {pitch}: X follows Z by taper/2 (worst {worst:.4f} mm)')
-        zl, xl = cut[-1]
-        ok(abs(abs(zl - z0) - 13.5) < 0.01, f'pass {op}: full length {abs(zl - z0):.3f}')
+        zl, xl = cut[-1]  # the last step of the cut is logged with the retract (sub 3): up to one sample short
+        ok(abs(abs(zl - z0) - 13.5) < 0.03, f'pass {op}: full length {abs(zl - z0):.3f}')
         if ret:
             xr = ret[-1]
             o = 1 if xr > xl else -1                       # out of the material
