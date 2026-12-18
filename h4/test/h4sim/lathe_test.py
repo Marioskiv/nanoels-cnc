@@ -341,11 +341,14 @@ def feed_pct_checks():
     time.sleep(0.5)
     since = T.sim()["ms"]
     lathe(do="start")
-    time.sleep(4)
+    end = time.time() + 20                          # first it goes to the start: wait for the first pass
+    while T.status()["lathe"]["op"] < 1 and time.time() < end:
+        time.sleep(0.1)
+    time.sleep(3.5)
     c2, t2 = lathe(do="feed", pct=300)
     c3, t3 = lathe(do="feed", pct=50)
     fp = T.status()["lathe"].get("fp")
-    time.sleep(4)
+    time.sleep(3.5)
     T.post("/cmd", **{"do": "stop"})
     end = time.time() + 5
     while T.status()["on"] and time.time() < end:
@@ -382,9 +385,11 @@ def from_pass_checks():
         T.ctl("/spindle", rpm=0)
         cuts = stroke_count(rows, a)
         xs[frm] = [x[1][len(x[1]) // 2][3] for x in cuts]
+        print("      (from pass %d: X steps over the record %d ... %d, strokes at X %s)" % (frm, min(r[3] for r in rows), max(r[3] for r in rows), xs[frm]))
         check(not s["on"] and s["lathe"]["done"] and len(cuts) == (3 if frm == 1 else 1),
               "turning 3 passes from pass %d: %d cutting strokes, done" % (frm, len(cuts)))
         check(s["lathe"].get("from") == 1, "from pass %d: the next start begins at pass 1 again (from %s)" % (frm, s["lathe"].get("from")))
+    check(len(xs.get(1, [])) == 3 and len(set(xs[1])) == 3, "turning 3 passes: each pass deeper (X %s steps)" % xs.get(1))
     if xs.get(1) and xs.get(3):
         check(abs(xs[3][0] - xs[1][-1]) <= 2, "from pass 3: cut at the last pass's depth (X %d, a whole run's last %d steps)" % (xs[3][0], xs[1][-1]))
 

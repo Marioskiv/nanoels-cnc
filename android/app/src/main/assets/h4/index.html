@@ -1470,7 +1470,9 @@ const LTT={en:{tabs:{control:'CNC (G-code)',lathe:'Lathe',program:'G-code',h4:'H
    g:{mc:'ISO metric coarse',mf:'ISO metric fine',uc:'UNC (inch)',uf:'UNF (inch)',g:'G pipe (BSP, 55°)',r:'R / Rc tapered pipe (ISO 7, 55°, 1:16)',t:'Tr trapezoidal (30°)'},
    taperM:'{n} tapered (ISO 7-1, 55°, {tpi} per inch, taper 1:16): Ø {f} at the face growing to Ø {e} at {l} mm; gauge Ø {D} at {g} mm from the face. First turn the taper (Taper first).',
    taperF:'{n} tapered, inside (ISO 7-1, 55°, {tpi} per inch, taper 1:16): bore Ø {f} at the face (the gauge plane, Ø {D}) narrowing to Ø {e} at {l} mm. First bore the taper (Taper first).',
-   taperS:'{n} 1:16: Ø {f} at the face → Ø {e} at {l} mm.',taperGo:'Taper first',taperFw:'Tapered threads need H4 firmware 1.65 or newer.'},
+   taperS:'{n} 1:16: Ø {f} at the face → Ø {e} at {l} mm.',taperGo:'Taper first',tkB:'Taper…',tkAsk:'Taper 1:k of this thread (k from 4: 16 = 1:16 as NPT and BSPT; empty = straight)',tkBad:'1:k from 4 up (empty = straight).',
+   tkS:'Taper 1:{k}: Ø {a} → {b} at {l} mm',tkN:'Tapered thread 1:{k}: Ø {a} at the face, Ø {b} at {l} mm; during each pass X follows Z (firmware 1.65). The drawing shows it straight.',
+   din:'Relief groove DIN 76-1 (2025; values from zencnc.com, not from the standard\'s text): form {f1} Ø {g}, width up to {w1} (at least {m1}), r {r}; short form {f2}: up to {w2} (at least {m2}). Cut it first with a grooving tool in Parting; the thread tool stops inside it.',taperFw:'Tapered threads need H4 firmware 1.65 or newer.'},
   coneFrom:'From {a} to {b} over {l} mm (it starts where the tool stands).',startMark:'Start',more:'Details',dw:{face:'face',jaws:'jaws',centre:'X0 centre'},cn:{ang:'Half angle α {a}° (included {b}°) · taper 1:{k}.',angBtn:'Angle…',ratioBtn:'1:k…',ratioAsk:'Taper 1:k - k (e.g. 20 for 1:20): Ø changes 1 mm every k mm',
    pend:'With α {a}° (1:{k}) work out:',useS:'Ø small {v}',useB:'Ø large {v}',useL:'Length {v}',
    help:'Taper: how it is worked out',helpHtml:'<p>A taper has four values: <b>Ø large D</b>, <b>Ø small d</b>, <b>length L</b> and the angle. Give any three: the page works out the fourth.</p><p><b>Half angle α</b> (the angle of the cut against the axis; the compound slide angle of a manual lathe): <code>tan α = (D − d) / (2 L)</code>, so <code>α = atan((D − d) / (2 L))</code>. The included angle is 2α.</p><p><b>Taper 1:k</b> (the Ø changes 1 mm every k mm of length): <code>k = L / (D − d)</code>, and <code>tan α = 1 / (2 k)</code>.</p><p>From the angle: <code>d = D − 2 L tan α</code> · <code>D = d + 2 L tan α</code> · <code>L = (D − d) / (2 tan α)</code>.</p><p>{ex}</p><p>Tap <b>Angle…</b> (degrees) or <b>1:k…</b>, then the value to work out: Ø small, Ø large or length; the other two stay as they are.</p>',
@@ -1516,7 +1518,9 @@ const LTT={en:{tabs:{control:'CNC (G-code)',lathe:'Lathe',program:'G-code',h4:'H
    g:{mc:'ISO μετρικά χοντρά',mf:'ISO μετρικά ψιλά',uc:'UNC (ίντσες)',uf:'UNF (ίντσες)',g:'G σωλήνα (BSP, 55°)',r:'R / Rc κωνικά σωλήνα (ISO 7, 55°, 1:16)',t:'Tr τραπεζοειδή (30°)'},
    taperM:'{n} κωνικό (ISO 7-1, 55°, {tpi} ανά ίντσα, κώνος 1:16): Ø {f} στο πρόσωπο, μεγαλώνει σε Ø {e} στα {l} mm· Ø μέτρησης {D} στα {g} mm από το πρόσωπο. Πρώτα τόρνευσε τον κώνο (Πρώτα ο κώνος).',
    taperF:'{n} κωνικό, εσωτερικό (ISO 7-1, 55°, {tpi} ανά ίντσα, κώνος 1:16): τρύπα Ø {f} στο πρόσωπο (επίπεδο μέτρησης, Ø {D}), στενεύει σε Ø {e} στα {l} mm. Πρώτα άνοιξε τον κώνο (Πρώτα ο κώνος).',
-   taperS:'{n} 1:16: Ø {f} στο πρόσωπο → Ø {e} στα {l} mm.',taperGo:'Πρώτα ο κώνος',taperFw:'Τα κωνικά σπειρώματα θέλουν firmware H4 1.65 ή νεότερο.'},
+   taperS:'{n} 1:16: Ø {f} στο πρόσωπο → Ø {e} στα {l} mm.',taperGo:'Πρώτα ο κώνος',tkB:'Κώνος…',tkAsk:'Κωνικότητα 1:k αυτού του σπειρώματος (k από 4: 16 = 1:16 όπως NPT και BSPT· κενό = ίσιο)',tkBad:'1:k από 4 και πάνω (κενό = ίσιο).',
+   tkS:'Κώνος 1:{k}: Ø {a} → {b} στα {l} mm',tkN:'Κωνικό σπείρωμα 1:{k}: Ø {a} στο πρόσωπο, Ø {b} στα {l} mm· σε κάθε πέρασμα ο X ακολουθεί τον Z (firmware 1.65). Το σχέδιο το δείχνει ίσιο.',
+   din:'Αυλάκι εκτόνωσης DIN 76-1 (2025· τιμές από το zencnc.com, όχι από το κείμενο του προτύπου): μορφή {f1} Ø {g}, πλάτος έως {w1} (τουλάχιστον {m1}), r {r}· κοντή μορφή {f2}: έως {w2} (τουλάχιστον {m2}). Κόψ\' το πρώτα με κοπτικό αυλακιού στην Κοπή· το κοπτικό σπειρώματος σταματά μέσα του.',taperFw:'Τα κωνικά σπειρώματα θέλουν firmware H4 1.65 ή νεότερο.'},
   coneFrom:'Από {a} σε {b} σε {l} mm (ξεκινά από εκεί που στέκεται το κοπτικό).',startMark:'Αρχή',more:'Λεπτομέρειες',dw:{face:'πρόσωπο',jaws:'σιαγόνες',centre:'X0 κέντρο'},cn:{ang:'Μισή γωνία α {a}° (ολική {b}°) · κωνικότητα 1:{k}.',angBtn:'Γωνία…',ratioBtn:'1:k…',ratioAsk:'Κωνικότητα 1:k - το k (π.χ. 20 για 1:20): η Ø αλλάζει 1 mm κάθε k mm',
    pend:'Με α {a}° (1:{k}) υπολόγισε:',useS:'Μικρή Ø {v}',useB:'Μεγάλη Ø {v}',useL:'Μήκος {v}',
    help:'Κώνος: πώς υπολογίζεται',helpHtml:'<p>Ο κώνος έχει τέσσερις τιμές: <b>μεγάλη Ø D</b>, <b>μικρή Ø d</b>, <b>μήκος L</b> και τη γωνία. Δώσε όποιες τρεις θέλεις: η σελίδα βγάζει την τέταρτη.</p><p><b>Μισή γωνία α</b> (η γωνία της κοπής ως προς τον άξονα· η γωνία του σβουριού στον χειροκίνητο τόρνο): <code>tan α = (D − d) / (2 L)</code>, άρα <code>α = atan((D − d) / (2 L))</code>. Η ολική γωνία είναι 2α.</p><p><b>Κωνικότητα 1:k</b> (η Ø αλλάζει 1 mm κάθε k mm μήκους): <code>k = L / (D − d)</code>, και <code>tan α = 1 / (2 k)</code>.</p><p>Από τη γωνία: <code>d = D − 2 L tan α</code> · <code>D = d + 2 L tan α</code> · <code>L = (D − d) / (2 tan α)</code>.</p><p>{ex}</p><p>Πάτα <b>Γωνία…</b> (μοίρες) ή <b>1:k…</b>, μετά την τιμή που θέλεις να βγει: μικρή Ø, μεγάλη Ø ή μήκος· οι άλλες δύο μένουν ως έχουν.</p>',
@@ -1680,8 +1684,9 @@ $('ltForm').addEventListener('click',async e=>{const b=e.target.closest('button'
  // Thread preparation: the Turning form, set to make the part (male) or the hole (female) the thread needs, over
  // the thread's length; the tolerance stays shown there. START there does the turning; then back to Thread.
  if(b.dataset.part){partSheet();return}
- if(b.dataset.tprep){if(st.on)return;const t=ltThr(ltThrRow(v),v.side==1);if(!t||!t.taper)return;const C=ltV[3],a=+t.mid,e=a+(t.int?-1:1)*v.len*t.taper;
-  C.side=t.int?1:0;C.len=+(+v.len).toFixed(3);C.dbig=+Math.max(a,e).toFixed(3);C.dsmall=+Math.min(a,e).toFixed(3);C.big=t.int?1:0;C.dir=0;delete C.cnA;delete C.ch;
+ if(b.dataset.tk){if(st.on)return;const T=L.thr;ltPad(T.tkAsk,+v.tk||16,true,k=>{k=k===''||k==null?0:+k;if(k&&!(k>=4&&k<=1000)){msg(T.tkBad);return}v.tk=k;ltSave();ltForm()});return}
+ if(b.dataset.tprep){if(st.on)return;const t=ltThr(ltThrRow(v),v.side==1),tp=ltThrTaper(v),int=v.side==1;if(!tp)return;const C=ltV[3],a=t&&t.taper?+t.mid:+v.dnom,e=a+(int?-1:1)*v.len*tp;
+  C.side=int?1:0;C.len=+(+v.len).toFixed(3);C.dbig=+Math.max(a,e).toFixed(3);C.dsmall=+Math.min(a,e).toFixed(3);C.big=int?1:0;C.dir=0;delete C.cnA;delete C.ch;
   ltPre[3]='';ltSave();ltOp=3;ltForm();if(st.lathe)ltShow();return}
  if(b.dataset.prep){if(st.on)return;const t=ltThr(ltThrRow(v),v.side==1),T=ltV[4],int=v.side==1;
   T.side=int?1:0;T.za=v.za;T.len=v.len;T.dfin=t?t.mid:+v.dnom;
@@ -1715,9 +1720,22 @@ $('ltForm').addEventListener('click',async e=>{const b=e.target.closest('button'
  if(b.classList.contains('numv')){ltPad(ltLabel(f,m),ltDisp(k,v[k]),f[1]=='o',n=>{if(n===''&&f[1]!='o')return;if(f[3]==0)n=Math.max(1,Math.round(n));ltSet(m,k,toV(n))});return}
  let n=(v[k]===''?(k=='zstop'?+(+(st.z||0)).toFixed(1):0):+ltDisp(k,v[k]))+f[4]*b.dataset.d;n=+n.toFixed(5);if(f[3]==0||k=='feed'||k=='pitch'||k=='speed')n=Math.max(f[3]==0?1:f[4],n);if(k=='cx'||k=='cz')n=Math.max(0,n);ltSet(m,k,toV(n))});
 // a thread from the list (or the own one) sets the pitch, what to make first (its middle) and the final Ø
-const ltThrUse=v=>{const t=ltThr(ltThrRow(v),v.side==1);if(!t)return;v.pitch=+t.P.toFixed(4);v.dnom=t.mid;v.dthr=t.fin;if(t.taper)v.len=t.lt};
+const ltThrUse=v=>{const t=ltThr(ltThrRow(v),v.side==1);if(!t)return;v.tk=0;v.pitch=+t.P.toFixed(4);v.dnom=t.mid;v.dthr=t.fin;if(t.taper)v.len=t.lt};
 // tapered thread (R / Rc): taper per length, 0 for a straight one
-const ltThrTaper=v=>{const r=ltThrRow(v);return r&&r[3]=='r'?1/16:0};
+// app 1.96: any thread can be tapered (v.tk = k of 1:k, the Ø changes 1 mm every k mm; 0 = straight); R / Rc are 1:16
+const ltThrTaper=v=>{const r=ltThrRow(v);if(r&&r[3]=='r')return 1/16;const k=+v.tk;return k>=4&&k<=1000?1/k:0};
+// DIN 76-1 (2025-10) thread undercuts for ISO metric threads, from zencnc.com/fachwissen/gewindefreistich (Tables 1 and
+// 2; the dswerk.de excerpt M3 ... M36 agrees) - not read from the standard's text. Each row: P, outside dg = d - x,
+// g1 min form A, B, g2 max A, B, r; inside dg = D + y, g1 min form C, D, g2 max C, D.
+const DIN76=[[0.2,0.3,0.45,0.25,0.7,0.5,0.1,0.1,0.8,0.5,1.2,0.9],[0.25,0.4,0.55,0.25,0.9,0.6,0.1,0.1,1,0.6,1.4,1],[0.3,0.5,0.6,0.3,1.1,0.8,0.2,0.1,1.2,0.8,1.6,1.3],
+ [0.35,0.6,0.7,0.4,1.2,0.9,0.2,0.2,1.4,0.9,1.9,1.4],[0.4,0.7,0.8,0.5,1.4,1,0.2,0.2,1.6,1,2.2,1.6],[0.45,0.7,1,0.5,1.6,1.1,0.2,0.2,1.8,1.1,2.4,1.7],
+ [0.5,0.8,1.1,0.5,1.8,1.3,0.3,0.3,2,1.3,2.7,2],[0.6,1,1.2,0.6,2.1,1.5,0.3,0.3,2.4,1.5,3.3,2.4],[0.7,1.1,1.5,0.8,2.5,1.8,0.4,0.3,2.8,1.8,3.8,2.8],
+ [0.75,1.2,1.6,0.9,2.6,1.9,0.4,0.3,3,1.9,4,2.9],[0.8,1.3,1.7,0.9,2.8,2,0.4,0.3,3.2,2,4.2,3],[1,1.6,2.1,1.1,3.5,2.5,0.5,0.5,4,2.5,5.2,3.7],
+ [1.25,2,2.7,1.5,4.4,3.1,0.6,0.5,5,3.1,6.7,4.9],[1.5,2.3,3.2,1.8,5.3,3.8,0.8,0.5,6,3.8,7.8,5.6],[1.75,2.6,3.9,2.1,6.1,4.4,0.9,0.5,7,4.3,9.1,6.4],
+ [2,3,4.5,2.5,7,5,1,0.5,8,5,10.3,7.3],[2.5,3.6,5.6,3.2,8.8,6.3,1.3,0.5,10,6.3,13,9.3],[3,4.4,6.7,3.7,10.5,7.5,1.5,0.5,12,7.5,15.2,10.7],
+ [3.5,5,7.7,4.7,12.3,9,1.8,0.5,14,8.8,17.7,12.7],[4,5.7,9,5,14,10,2,0.5,16,10,20,14],[4.5,6.4,10.5,5.5,15.8,11.3,2.3,0.5,18,11.3,23,16],
+ [5,7,11.5,6.5,17.5,12.5,2.5,0.5,20,12.5,26,18.5],[5.5,7.7,12.5,7.5,19.3,13.8,2.8,0.5,22,13.8,28,20],[6,8.3,14,8,21,15,3,0.5,24,15,30,21]];
+const din76=P=>DIN76.find(r=>Math.abs(r[0]-P)<1e-6)||null;
 $('ltForm').addEventListener('change',e=>{const m=ltCur(),v=ltV[m],t=e.target;if(t.dataset.adv){ltV[t.dataset.adv]=+t.value;ltSave();ltInfo();return}if(t.id!='ltPre')return;ltPre[m]=t.value;if(m==7&&t.value==='')v.thr='';
  // own metric thread: nominal Ø, then pitch, on the page's keypad; Cancel keeps what was chosen before
  if(m==7&&t.value=='c'){const L=ltT(),c=v.cust||{},back=()=>{ltForm();if(st.lathe)ltShow()};
@@ -1801,11 +1819,16 @@ function ltInfo(){if(!$('ltInfo')||!st.lathe)return;const L=ltT(),m=ltCur(),v=lt
    if(t&&t.taper){const d3=x=>(+x).toFixed(3),e=t.int?t.fin-v.len*t.taper:t.mid+v.len*t.taper,e2=t.int?t.mid-v.len*t.taper:t.mid+v.len*t.taper;
     out.push('<b>'+T.taperS.replace('{n}',t.n).replace('{f}',d3(t.mid)).replace('{e}',d3(e2)).replace('{l}',d3(v.len))+'</b> <button type="button" class="ltgdok" data-tprep="1">'+T.taperGo+' ›</button>');
     out.push((t.int?T.taperF:T.taperM).replace('{n}',t.n).replace('{tpi}',Math.round(25.4/t.P)).replace('{f}',d3(t.int?t.mid:t.mid)).replace('{e}',d3(e2)).replace('{l}',d3(v.len)).replace('{D}',d3(t.D)).replace('{g}',t.lg))}
+   if(!(t&&t.taper)&&ltThrTaper(v)){const tp=ltThrTaper(v),a=+v.dnom,e=a+(int?-1:1)*v.len*tp,d3=x=>(+x).toFixed(3);
+    out.push('<b>'+T.tkS.replace('{k}',+v.tk).replace('{a}',d3(a)).replace('{b}',d3(e)).replace('{l}',d3(v.len))+'</b> <button type="button" class="ltgdok" data-tprep="1">'+T.taperGo+' ›</button> <button type="button" class="ltgdok" data-tk="1">'+T.tkB+'</button>');
+    out.push(T.tkN.replace('{k}',+v.tk).replace('{a}',d3(a)).replace('{b}',d3(e)).replace('{l}',d3(v.len)))}
    if(t)out.push(T.tool.replace('{a}',t.ang)+(t.k=='t'?' '+T.trHeavy:''));
    {const D=Math.abs(v.dthr-v.dnom)/2,n=Math.max(1,+v.passes);out.push(T.depth.replace('{t}',f3(D)).replace('{p}',n).replace('{a}',f3(D*Math.sqrt(1/n))).replace('{b}',f3(D*(1-Math.sqrt((n-1)/n)))))}
    // relief groove a little past the root (male) / the major Ø (female), about two pitches wide; chamfer to that Ø
-   {const P=Math.abs(+v.pitch)||0,g=+v.dthr+(int?0.2:-0.2),w=Math.max(1,Math.ceil(2*P*2)/2);
-    out.push(T.groove.replace('{g}',d2(g)).replace('{w}',w.toFixed(1)));out.push((int?T.chamferF:T.chamferM).replace('{c}',d2(v.dthr)))}
+   {const P=Math.abs(+v.pitch)||0,g=+v.dthr+(int?0.2:-0.2),w=Math.max(1,Math.ceil(2*P*2)/2),dn=t&&t.iso?din76(t.P):null,n1=x=>String(x).replace('.',look.lang=='el'?',':'.');
+    if(dn)out.push(T.din.replace('{g}',d2(int?t.D+dn[7]:t.D-dn[1])).replace('{f1}',int?'C':'A').replace('{f2}',int?'D':'B').replace('{w1}',n1(int?dn[10]:dn[4])).replace('{m1}',n1(int?dn[8]:dn[2]))
+     .replace('{w2}',n1(int?dn[11]:dn[5])).replace('{m2}',n1(int?dn[9]:dn[3])).replace('{r}',n1(dn[6])));
+    else out.push(T.groove.replace('{g}',d2(g)).replace('{w}',w.toFixed(1)));out.push((int?T.chamferF:T.chamferM).replace('{c}',d2(v.dthr)))}
    if(v.infeed==1&&!ltFlankOk(v))out.push('<b class="bad">'+T.flankNo.replace('{a}',t?t.ang:'')+'</b>');
    else if(v.infeed==1){const fd=ltFlankDeg(v);out.push(T.flank.replace('{d}',String(fd).replace('.',look.lang=='el'?',':'.')).replace('{s}',f3(Math.abs(v.dthr-v.dnom)/2*Math.tan(fd*Math.PI/180))));if(st.lathe&&st.lathe.flank===undefined)out.push('<b class="bad">'+T.flankFw+'</b>')}
    out.push(int?T.checkF:T.checkM);out.push(T.spring)}
@@ -1817,6 +1840,8 @@ function ltInfo(){if(!$('ltInfo')||!st.lathe)return;const L=ltT(),m=ltCur(),v=lt
  if(m==4)mm=v.len*v.passes;if(m==7)mm=v.len*v.passes*v.starts;if(m==5)mm=dx*v.passes;if(m==6)mm=dx;if(m==3)mm=v.len;if(m==8)mm=(v.rz+v.rx)*1.2*v.passes;
  if(mm&&p&&m!=2&&!err){if(st.rpm>2){const t=mm/(p*st.rpm)*1.15;
    out.push('≈ '+(t<1?Math.max(1,Math.round(t*60))+(look.lang=='el'?' δευτ.':' s'):t.toFixed(1)+(look.lang=='el'?' λεπτά':' min'))+' '+L.estimate+' '+st.rpm+' '+L.rpmu)}else out.push(L.stopped)}
+ // app 1.96: the thread's Catch / Taper buttons go on the last line with buttons (the box has room for two lines)
+ if(ltCatchHtml){let i=-1;out.forEach((x,j)=>{if(/<(b|button)\b/.test(x))i=j});if(i>=0)out[i]+=' '+ltCatchHtml;else out.push(ltCatchHtml);ltCatchHtml=''}
  // app 1.93: on the tablet (landscape) the whole lathe screen is seen without scrolling: the notes box shows what needs
  // the operator (warnings, choices, buttons, the time); the explanations open with "Details" in a sheet.
  const key=s=>/<(b|button|select)\b/.test(s)||(s.startsWith('≈ ')&&s.includes(L.estimate))||s===L.stopped,more=out.filter(s=>!key(s));ltMore=more;
@@ -1908,7 +1933,9 @@ function runNote(m,q,out){if(st.on)return;const L=ltT().run,r=ltResumeFor(q,m);
  if(r&&r.use)out.push(L.resumeOn.replace(/\{k\}/g,r.k)); // in Details: the START button says it
  const l=st.lathe;if(m!=7||!l||l.cat===undefined)return;
  const c=+l.cat>=0&&st.mode==7&&Math.abs(+l.pitch-(+q.pitch))<1e-4&&+l.starts==+q.starts;
- out.push(c?'<b>'+L.caught+'</b> <button type="button" class="ltgdok" data-cat="0">'+L.forget+'</button>':'<button type="button" class="ltgdok" data-cat="1">'+L.catchB+'</button>')}
+ const tk=!ltThrTaper(ltV[7])?' <button type="button" class="ltgdok" data-tk="1">'+ltT().thr.tkB+'</button>':'';
+ ltCatchHtml=(c?'<b>'+L.caught+'</b> <button type="button" class="ltgdok" data-cat="0">'+L.forget+'</button>':'<button type="button" class="ltgdok" data-cat="1">'+L.catchB+'</button>')+tk}
+let ltCatchHtml='';
 // The H4 takes this thread's pitch and starts, then where the groove is (the tool put into it, spindle standing).
 async function ltCatchClick(on){const L=ltT().run;
  if(!on){try{await post('/lathe?do=catch&clear=1');msg(L.forgot)}catch(e){msg(T(e.message))}ltInfo();return}
