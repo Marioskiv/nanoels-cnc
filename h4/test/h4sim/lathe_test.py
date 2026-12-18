@@ -6,7 +6,8 @@ The machine is recorded every millisecond (spindle encoder counts and the motors
   - thread, 1 start: every pass cuts in the same groove (Z against the spindle angle, to the step), the depth grows
     to the end, the H4 switches itself off at the end;
   - thread, 2 starts: the two starts half a turn apart, each start's passes in its own groove;
-  - turning: the tool never leaves the stops, the last pass is at the final diameter.
+  - turning: the tool never leaves the stops, the last pass is at the final diameter;
+  - constant feed after a jog with the H4 OFF: the motor goes where the H4 counts (firmware 1.66).
 Usage: python3 lathe_test.py [BUILD_DIR] [PORT]      (exit 1 on a failure)
 Part of the NanoEls H4 CNC fork: https://github.com/Marioskiv/nanoels-cnc
 Copyright (c) 2026 Marioskiv
@@ -206,6 +207,7 @@ def run_checks():
     lathe_jog_checks()  # last: its moves leave Z's backlash taken the other way
     outside_stops_checks()
     jog_queue_checks()
+    async_dir_checks()
     encoder_reverse_checks()  # restarts the H4 twice
     stops_after_restart_checks()  # restarts the H4
     c_spindle_checks()  # restarts the H4 (C connected)
@@ -306,6 +308,35 @@ def outside_stops_checks():
     check(abs(moved - 1.0) < 0.02 and T.status()["estop"] == 0,
           "outside the stops: of the jog box steps +1 and -1 only the one towards the stops moves Z (%.3f mm)" % moved)
     lathe(zl="", zr="", xl="", xr="")
+
+
+def async_dir_checks():
+    """Firmware 1.66 (as the original H5, 36a5933, found 2026-12-18): Constant feed after a jog with the H4 OFF. The
+    jog leaves the direction pin of Z as it set it and the feed's step timer only counts by the feed's sign: before
+    1.66 a jog the other way and then ON drove the motor the wrong way while the H4 counted the right way. Measured
+    from the pins: the motor must go where the H4 says Z went, after a jog either way."""
+    spm, sz, bl = T.SPM["Z"], T.SIGN["Z"], T.BACKLASH["Z"] / T.SPM["Z"]
+    for d in (2, -2):
+        setup(mode=2, pitch=1, zl="", zr="", xl="", xr="")   # 1 mm/s, no stops
+        T.post("/jogstep", axis="z", d=d, f=600)
+        end = time.time() + 5
+        while T.status().get("jog") and time.time() < end:
+            time.sleep(0.1)
+        time.sleep(0.3)
+        z0, m0 = T.status()["z"], T.sim()["motors"]["Z"]
+        lathe(do="start")
+        time.sleep(2)
+        T.post("/cmd", **{"do": "stop"})
+        end = time.time() + 5
+        while T.status()["on"] and time.time() < end:
+            time.sleep(0.1)
+        time.sleep(0.3)
+        z1, m1 = T.status()["z"], T.sim()["motors"]["Z"]
+        dz, dm = z1 - z0, sz * (m1 - m0) / spm
+        check(abs(dz) > 1.0 and dz * dm > 0 and abs(dm - dz) <= bl + 0.05,
+              "constant feed after a jog of %+d mm with the H4 OFF: the motor went %.3f mm where the H4 counts %.3f mm"
+              % (d, dm, dz))
+    lathe(mode=0, pitch=0)
 
 
 def jog_queue_checks():
