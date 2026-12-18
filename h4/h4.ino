@@ -184,7 +184,7 @@ const bool WIFI_ENABLED = true; // web page on the controller: G-code files, sta
 #define SOFTWARE_VERSION 12
 // Version of this CNC fork's firmware: the app compares it with the newest "firmware-v..." release on GitHub.
 // Raise it with every firmware change that is released.
-#define FW_VERSION "1.66"
+#define FW_VERSION "1.67"
 
 // To be changed whenever a different PCB / encoder / stepper / ... design is used.
 #define HARDWARE_VERSION 4
@@ -582,6 +582,9 @@ int spindleCount = 0; // Last processed spindle encoder pulse counter value.
 int spindlePosSync = 0; // Non-zero if gearbox is on and a soft limit was removed while axis was on it
 int savedSpindlePosSync = 0; // spindlePosSync saved in Preferences
 long spindlePosGlobal = 0; // global spindle position that is unaffected by e.g. zeroing
+// Firmware 1.67: every encoder count, never wrapped (spindlePosGlobal is kept within one turn): for the direction checks
+// of C as the spindle (cspin.ino) and the app's "the spindle turns backwards" (/status lathe.sg)
+volatile long spindleCountAll = 0;
 long savedSpindlePosGlobal = 0; // spindlePosGlobal saved in Preferences
 // The app's chuck angle (the spindle encoder, 0 ... 360 deg) is shown from this zero: set with its 0 button. For the
 // display only: the lathe modes do not use it (they sync to spindlePos / spindlePosGlobal as before).
@@ -3946,6 +3949,15 @@ void buttonOnOffPress(bool on) {
 
 float threadTaper = 0;        // tapered thread (firmware 1.65): Ø change per length, 0 = straight; set with each START
 int threadTaperDir = 1;       // +1: along the cut the tool moves out of the material (Ø grows outside, shrinks inside)
+// Firmware 1.67 (app 1.96), lathe operations:
+int latheFeedPct = 100;       // feed % while turning, facing, a taper, parting or constant feed runs; 100 at every ON
+bool latheFeedChanged = false; // the feed % changed dupr: OFF puts the operation's own feed back
+int latheStartPass = 1;       // the next START begins at this pass (it first moves to the start, as always); 1 after
+bool threadCatchSet = false;  // a thread "caught": the tool was put into an existing groove and the phase taken there
+long threadCatchOffset = 0;   // that phase, encoder steps (see modeTurn); kept for this pitch and number of starts only
+long threadCatchDupr = 0;
+int threadCatchStarts = 0;
+bool latheFeedPctMode(int m) { return m == MODE_TURN || m == MODE_FACE || m == MODE_CONE || m == MODE_CUT || m == MODE_ASYNC; }
 
 void setIsOnFromTask(bool on) {
   nextIsOn = on;
@@ -3960,6 +3972,11 @@ void setIsOnFromLoop(bool on) {
     isOn = false;
     setupIndex = 0;
     threadTaper = 0; // firmware 1.65: a tapered thread is set by the app with each START, never left for the H4 keys
+    // firmware 1.67: the feed % applied only to this operation - the stored feed stays the one it started with
+    if (latheFeedChanged && opDupr != 0) setDupr(opDupr);
+    latheFeedChanged = false;
+    latheFeedPct = 100;
+    latheStartPass = 1;
     cncPreflightCancel = true; // OFF during the check before a start: the program does not start
     if (homingActive) homingAbort = true; // OFF stops Home All too
     if (mode == MODE_GCODE && cncBusy()) {
@@ -3994,6 +4011,8 @@ void setIsOnFromLoop(bool on) {
     isOn = true;
     opDuprSign = dupr >= 0 ? 1 : -1;
     opDupr = dupr;
+    latheFeedPct = 100;
+    latheFeedChanged = false;
     opIndex = 0;
     opIndexAdvanceFlag = false;
     opSubIndex = 0;
@@ -4686,7 +4705,10 @@ void modeTurn(Axis* main, Axis* aux) {
     stepToFinal(aux, auxPos);
     if (main->pos == mainPos && aux->pos == auxPos) {
       stepToFinal(main, mainStartStop);
-      opIndex = 1;
+      // firmware 1.67: "continue from pass n" - the passes before it are left out (their depth is not cut)
+      int from = latheStartPass > 1 && latheStartPass <= turnPasses ? latheStartPass : 1;
+      latheStartPass = 1;
+      opIndex = (from - 1) * starts + 1;
       opSubIndex = 0;
     }
   } else if (opIndex <= turnPasses * starts) {
@@ -4715,7 +4737,9 @@ void modeTurn(Axis* main, Axis* aux) {
         // flank infeed: the pass starts later on the spindle by its depth * tan(flank angle) along the thread
         long flank = mode == MODE_THREAD && threadFlank ? threadFlankSync(labs(auxPos - auxStartStop) * aux->screwPitch / aux->motorSteps,
             labs(dupr) * starts, ENCODER_STEPS_INT, tan(double(threadFlankDeg) * M_PI / 180.0)) : 0;
-        spindlePosSync = spindleModulo(spindlePosGlobal - spindleFromPos(main, main->posGlobal) + startOffset * (opIndex - 1) + flank);
+        // firmware 1.67: a caught thread (the tool put into an existing groove, /lathe do=catch) starts where that groove is
+        long caught = mode == MODE_THREAD && threadCatchSet && threadCatchDupr == dupr && threadCatchStarts == starts ? threadCatchOffset : 0;
+        spindlePosSync = spindleModulo(spindlePosGlobal - spindleFromPos(main, main->posGlobal) + startOffset * (opIndex - 1) + flank - caught);
         return; // Instead of jumping to the next step, let spindlePosSync get to 0 first.
       }
     }
@@ -5186,6 +5210,7 @@ void processSpindleCounter() {
   }
 
   spindlePos += delta;
+  spindleCountAll += delta;
   spindlePosGlobal += delta;
   if (spindlePosGlobal > ENCODER_STEPS_INT) {
     spindlePosGlobal -= ENCODER_STEPS_INT;

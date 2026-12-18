@@ -30,6 +30,8 @@ long auxSafeDistance, startOffset;
 bool threadFlank = false; // h4.ino: thread flank infeed
 float threadFlankDeg = 29.5f; // h4.ino: its angle (firmware 1.64)
 float threadTaper = 0; int threadTaperDir = 1; // h4.ino: tapered thread (firmware 1.65)
+int latheStartPass = 1; // h4.ino: continue from a pass (firmware 1.67; 1 = from the first)
+bool threadCatchSet = false; long threadCatchOffset = 0, threadCatchDupr = 0; int threadCatchStarts = 0; // h4.ino: a caught thread (firmware 1.67; none here)
 #include "modes.inc" // made by extract.sh
 long toPos(double mm) { return lround(mm * 1000); }
 double disp(Axis* a) { return (a->pos + a->originPos) / 1000.0; }

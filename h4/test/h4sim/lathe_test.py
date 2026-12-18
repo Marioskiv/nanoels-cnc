@@ -7,7 +7,9 @@ The machine is recorded every millisecond (spindle encoder counts and the motors
     to the end, the H4 switches itself off at the end;
   - thread, 2 starts: the two starts half a turn apart, each start's passes in its own groove;
   - turning: the tool never leaves the stops, the last pass is at the final diameter;
-  - constant feed after a jog with the H4 OFF: the motor goes where the H4 counts (firmware 1.66).
+  - constant feed after a jog with the H4 OFF: the motor goes where the H4 counts (firmware 1.66);
+  - firmware 1.67: feed % while turning (and the feed back after), continue from a pass, the spindle count in /status,
+    catching a thread (the passes cut where the tool was put into the groove).
 Usage: python3 lathe_test.py [BUILD_DIR] [PORT]      (exit 1 on a failure)
 Part of the NanoEls H4 CNC fork: https://github.com/Marioskiv/nanoels-cnc
 Copyright (c) 2026 Marioskiv
@@ -208,6 +210,10 @@ def run_checks():
     outside_stops_checks()
     jog_queue_checks()
     async_dir_checks()
+    feed_pct_checks()
+    from_pass_checks()
+    spindle_dir_checks()
+    catch_thread_checks()
     encoder_reverse_checks()  # restarts the H4 twice
     stops_after_restart_checks()  # restarts the H4
     c_spindle_checks()  # restarts the H4 (C connected)
@@ -308,6 +314,187 @@ def outside_stops_checks():
     check(abs(moved - 1.0) < 0.02 and T.status()["estop"] == 0,
           "outside the stops: of the jog box steps +1 and -1 only the one towards the stops moves Z (%.3f mm)" % moved)
     lathe(zl="", zr="", xl="", xr="")
+
+
+def stroke_count(rows, a, min_mm=2):
+    """Cutting strokes of a turning record: Z in sync with the spindle at a steps per count, at least min_mm long."""
+    spm = T.SPM["Z"]
+    segs = synced_segments(rows, a, min_ms=100)
+    if not segs:
+        return []
+    dirs = {d: sum(len(x[1]) for x in segs if x[0] == d) for d in (1, -1)}
+    cut_dir = max(dirs, key=dirs.get)
+    pieces = join_strokes([x for x in segs if x[0] == cut_dir], a)
+    return [x for x in pieces if abs(x[1][-1][2] - x[1][0][2]) >= min_mm * spm]
+
+
+def feed_pct_checks():
+    """Firmware 1.67: the feed % while turning runs (/lathe do=feed pct=): Z follows the spindle at that share of the
+    feed from then on, and the operation's own feed (lathe.pitch) is back after a STOP. Refused while OFF, in the thread
+    mode and out of 10 ... 200."""
+    spm = T.SPM["Z"]
+    a = 0.2 * spm / COUNTS
+    c1, _ = lathe(do="feed", pct=50)
+    check(c1 == 409, "feed %% while the H4 is OFF: refused (%d)" % c1)
+    setup(mode=4, pitch=0.2, passes=1, starts=1, zl=0, zr=-12, xl=0, xr=-0.5)
+    T.ctl("/spindle", rpm=300)                      # 1 mm/s along Z
+    time.sleep(0.5)
+    since = T.sim()["ms"]
+    lathe(do="start")
+    end = time.time() + 20                          # first it goes to the start: wait for the first pass
+    while T.status()["lathe"]["op"] < 1 and time.time() < end:
+        time.sleep(0.1)
+    time.sleep(3.5)
+    c2, t2 = lathe(do="feed", pct=300)
+    c3, t3 = lathe(do="feed", pct=50)
+    fp = T.status()["lathe"].get("fp")
+    time.sleep(3.5)
+    T.post("/cmd", **{"do": "stop"})
+    end = time.time() + 5
+    while T.status()["on"] and time.time() < end:
+        time.sleep(0.1)
+    time.sleep(0.5)
+    rows = trace(since)
+    T.ctl("/spindle", rpm=0)
+    full = sum(len(x[1]) for x in synced_segments(rows, a, min_ms=300))
+    half = sum(len(x[1]) for x in synced_segments(rows, a / 2, min_ms=300))
+    st = T.status()["lathe"]
+    check(c2 == 400 and c3 == 200 and fp == 50, "feed %%: 300 refused (%d %s), 50 taken (%d %s), /status fp %s" % (c2, t2, c3, t3, fp))
+    check(full >= 1000 and half >= 1000, "feed %%: Z followed the spindle at 0.2 mm/turn for %d ms, then at 0.1 for %d ms" % (full, half))
+    check(abs(st["pitch"] - 0.2) < 1e-6 and st.get("fp") == 100,
+          "feed %%: after STOP the operation's feed is back (pitch %.4f, fp %s)" % (st["pitch"], st.get("fp")))
+    setup(mode=7, pitch=1.5, passes=2, starts=1, zl=0, zr=-6, xl=0, xr=-1)
+    c4, _ = lathe(do="feed", pct=50)
+    check(c4 == 409, "feed %% in the thread mode (OFF): refused (%d)" % c4)
+
+
+def from_pass_checks():
+    """Firmware 1.67: /lathe from=n - the next START first moves to the start, then cuts from pass n (here the last of
+    3): one cutting stroke, at the depth of the last pass of a whole run."""
+    spm = T.SPM["Z"]
+    a = 0.2 * spm / COUNTS
+    xs = {}
+    for frm in (1, 3):
+        setup(mode=4, pitch=0.2, passes=3, starts=1, zl=0, zr=-4, xl=0, xr=-1, **({"from": frm}))
+        T.ctl("/spindle", rpm=300)
+        time.sleep(0.5)
+        since = T.sim()["ms"]
+        lathe(do="start")
+        s = run_until_off(120)
+        rows = trace(since)
+        T.ctl("/spindle", rpm=0)
+        cuts = stroke_count(rows, a)
+        xs[frm] = [x[1][len(x[1]) // 2][3] for x in cuts]
+        print("      (from pass %d: X steps over the record %d ... %d, strokes at X %s)" % (frm, min(r[3] for r in rows), max(r[3] for r in rows), xs[frm]))
+        check(not s["on"] and s["lathe"]["done"] and len(cuts) == (3 if frm == 1 else 1),
+              "turning 3 passes from pass %d: %d cutting strokes, done" % (frm, len(cuts)))
+        check(s["lathe"].get("from") == 1, "from pass %d: the next start begins at pass 1 again (from %s)" % (frm, s["lathe"].get("from")))
+    check(len(xs.get(1, [])) == 3 and len(set(xs[1])) == 3, "turning 3 passes: each pass deeper (X %s steps)" % xs.get(1))
+    if xs.get(1) and xs.get(3):
+        check(abs(xs[3][0] - xs[1][-1]) <= 2, "from pass 3: cut at the last pass's depth (X %d, a whole run's last %d steps)" % (xs[3][0], xs[1][-1]))
+
+
+def spindle_dir_checks():
+    """Firmware 1.67: /status lathe.sg (the spindle's count, never wrapped: ~600 counts in 0.5 s at 120 rpm) goes up with the spindle forward and down backwards - the
+    app tells from it that the spindle turns the wrong way. With the spindle backwards turning waits: Z does not cut."""
+    T.ctl("/spindle", rpm=120)
+    time.sleep(0.3)
+    g1 = T.status()["lathe"].get("sg")
+    time.sleep(0.5)
+    g2 = T.status()["lathe"].get("sg")
+    T.ctl("/spindle", rpm=-120)
+    time.sleep(0.3)
+    g3 = T.status()["lathe"].get("sg")
+    time.sleep(0.5)
+    g4 = T.status()["lathe"].get("sg")
+    T.ctl("/spindle", rpm=0)
+    check(None not in (g1, g2, g3, g4) and g2 - g1 > 300 and g3 - g4 > 300, "/status lathe.sg: forward %s -> %s, backwards %s -> %s" % (g1, g2, g3, g4))
+    spm = T.SPM["Z"]
+    setup(mode=4, pitch=0.2, passes=1, starts=1, zl=0, zr=-4, xl=0, xr=-0.5)
+    T.ctl("/spindle", rpm=-120)
+    time.sleep(0.3)
+    lathe(do="start")
+    time.sleep(2.5)
+    z1 = T.status()["z"]
+    time.sleep(2)
+    s = T.status()
+    T.post("/cmd", **{"do": "stop"})
+    T.ctl("/spindle", rpm=0)
+    check(s["on"] and abs(s["z"] - z1) < 0.01, "turning with the spindle backwards: ON but Z waits (%.3f -> %.3f)" % (z1, s["z"]))
+    end = time.time() + 5
+    while T.status()["on"] and time.time() < end:
+        time.sleep(0.1)
+
+
+def thread_phase(pitch, passes=2, rpm=100):
+    """Runs a thread (1 start, the values set before) and returns its strokes: (direction, Z offset b of the line
+    motor = direction * a * spindle + b, in Z motor steps), a = Z motor steps per encoder count."""
+    spm = T.SPM["Z"]
+    a = pitch * spm / COUNTS
+    T.ctl("/spindle", rpm=rpm)
+    time.sleep(0.5)
+    since = T.sim()["ms"]
+    lathe(do="start")
+    run_until_off(180)
+    rows = trace(since)
+    T.ctl("/spindle", rpm=0)
+    time.sleep(0.5)
+    segs = synced_segments(rows, a, min_ms=100)
+    if not segs:
+        return []
+    dirs = {d: sum(len(x[1]) for x in segs if x[0] == d) for d in (1, -1)}
+    cut_dir = max(dirs, key=dirs.get)
+    cuts = [x for x in join_strokes([x for x in segs if x[0] == cut_dir], a) if abs(x[1][-1][2] - x[1][0][2]) >= 2 * spm]
+    return [(x[0], offset(x, a)[0]) for x in cuts]
+
+
+def catch_thread_checks():
+    """Firmware 1.67: catching a thread (/lathe do=catch, H4 OFF in the thread mode, spindle standing): the H4 keeps
+    the phase P = spindle count - Z place in counts (/status lathe.cat, -1: none) and the next passes start on that
+    groove. Checked: (1) P follows the chuck - turned by n counts with Z standing, P is n more; (2) a thread with P
+    lies a * P motor steps (mod one turn of the thread) from the same thread without a catch; (3) cleared: back on it.
+    Refused with the spindle turning."""
+    spm = T.SPM["Z"]
+    pitch = 1.5
+    a = pitch * spm / COUNTS
+    turn = a * COUNTS
+    miss = lambda p, q: min((p - q) % turn, (q - p) % turn)
+    setup(mode=7, pitch=pitch, passes=2, starts=1, zl=0, zr=-6, xl=0, xr=-1)
+    lathe(do="catch", clear=1)
+    pa = thread_phase(pitch)
+    T.ctl("/spindle", rpm=60)
+    time.sleep(0.3)
+    c1, _ = lathe(do="catch")
+    T.ctl("/spindle", rpm=0)
+    time.sleep(0.6)
+    c2, t2 = lathe(do="catch")
+    p1, n1 = T.status()["lathe"].get("cat"), T.sim()["spindleCounts"]
+    T.ctl("/spindle", rpm=20)                       # a part of a turn by hand, Z standing
+    time.sleep(0.7)
+    T.ctl("/spindle", rpm=0)
+    time.sleep(0.6)
+    lathe(do="catch")
+    p2, n2 = T.status()["lathe"].get("cat"), T.sim()["spindleCounts"]
+    check(c1 == 409 and c2 == 200 and p1 is not None and p1 >= 0,
+          "catch: refused with the spindle turning (%d), taken standing (%d %s), /status cat %s" % (c1, c2, t2, p1))
+    turned = (n2 - n1) % COUNTS
+    check(p2 is not None and p1 is not None and turned > 20 and ((p2 - p1) - (n2 - n1)) % COUNTS == 0,
+          "catch: the chuck turned %d counts with Z standing, the phase %s -> %s" % (n2 - n1, p1, p2))
+    pb = thread_phase(pitch)
+    lathe(do="catch", clear=1)
+    cat0 = T.status()["lathe"].get("cat")
+    pc = thread_phase(pitch)
+    if pa and pb and pc and p2 is not None:
+        sgn = pa[0][0]
+        want = pa[0][1] - sgn * a * p2
+        worst_b = max(miss(b, want) for _, b in pb)
+        worst_c = max(miss(b, pa[0][1]) for _, b in pc)
+        check(worst_b <= 6, "caught thread: every stroke %.1f motor steps (largest) from the uncaught thread's line - a x P "
+              "(one turn %.0f steps)" % (worst_b, turn))
+        check(cat0 == -1 and worst_c <= 6, "catch cleared (cat %s): back on the uncaught thread's groove (largest miss %.1f steps)"
+              % (cat0, worst_c))
+    else:
+        check(False, "catch: strokes found %d %d %d" % (len(pa), len(pb), len(pc)))
 
 
 def async_dir_checks():

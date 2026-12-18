@@ -345,7 +345,9 @@ String statusJson() {
     return isSet ? String(stepsToDu(a, s + a->originPos) / divisor, 4) : String("null");
   };
   json += ",\"lathe\":{\"pitch\":" + String(dupr / 10000.0, 4) + ",\"measure\":" + String(measure) +
-      ",\"starts\":" + String(starts) + ",\"flank\":" + String(threadFlank ? 1 : 0) + ",\"fa\":" + String(threadFlankDeg, 1) + ",\"tt\":" + String(threadTaper, 5) + ",\"td\":" + String(threadTaperDir) + ",\"passes\":" + String(turnPasses) + ",\"cone\":" + String(coneRatio, 5) +
+      ",\"starts\":" + String(starts) + ",\"flank\":" + String(threadFlank ? 1 : 0) + ",\"fa\":" + String(threadFlankDeg, 1) + ",\"tt\":" + String(threadTaper, 5) + ",\"td\":" + String(threadTaperDir) +
+      ",\"fp\":" + String(latheFeedPct) + ",\"from\":" + String(latheStartPass) + ",\"cat\":" + String(threadCatchSet && threadCatchDupr == dupr && threadCatchStarts == starts ? threadCatchOffset : -1L) +
+      ",\"sg\":" + String(spindleCountAll) + ",\"passes\":" + String(turnPasses) + ",\"cone\":" + String(coneRatio, 5) +
       ",\"aux\":" + String(auxForward ? 1 : 0) + ",\"setup\":" + String(setupIndex) + ",\"op\":" + String(opIndex) +
       ",\"ang\":" + String(spindleModulo(spindlePos) * 360 / ENCODER_STEPS_FLOAT, 1) +
       ",\"zl\":" + stopJson(&z, z.leftStop, z.leftStop != LONG_MAX) + ",\"zr\":" + stopJson(&z, z.rightStop, z.rightStop != LONG_MIN) +
@@ -873,6 +875,58 @@ void handleLathe() {
     server.send(200, "text/plain", "Moving");
     return;
   }
+  // Firmware 1.67: the feed % while an operation runs (turning, facing, taper, parting, constant feed; not threads,
+  // the gearbox or the sphere, whose feed is the thread or the shape). 10 ... 200 % of the feed it started with.
+  if (what == "feed") {
+    double p = 0;
+    if (!webNumber(server.arg("pct"), 10, 200, &p)) {
+      server.send(400, "text/plain", "Feed % from 10 to 200");
+      return;
+    }
+    if (!isOn || !latheFeedPctMode(mode) || opDupr == 0) {
+      server.send(409, "text/plain", "Only while turning, facing, a taper, parting or constant feed runs.");
+      return;
+    }
+    long d = lround(opDupr * p / 100.0);
+    if (d == 0) d = opDupr > 0 ? 1 : -1;
+    if (labs(d) > DUPR_MAX) {
+      server.send(400, "text/plain", "Feed too high");
+      return;
+    }
+    latheFeedPct = lround(p);
+    latheFeedChanged = true;
+    setDupr(d);
+    server.send(200, "text/plain", "Feed " + String(latheFeedPct) + " %");
+    return;
+  }
+  // Firmware 1.67: catch a thread. With the H4 OFF in the thread mode (its pitch and starts set), the spindle standing
+  // and the tool put into the existing groove: the next passes cut in that groove (after a new tool, a restart, an
+  // emergency stop). clear=1 forgets it. It is kept only for the same pitch and number of starts.
+  if (what == "catch") {
+    if (server.arg("clear") == "1") {
+      threadCatchSet = false;
+      server.send(200, "text/plain", "Thread catch cleared");
+      return;
+    }
+    if (isOn || cncBusy() || homingActive || mode != MODE_THREAD || emergencyStop != ESTOP_NONE || dupr == 0) {
+      server.send(409, "text/plain", "Only with the H4 OFF in the thread mode.");
+      return;
+    }
+    if (getApproxRpm() != 0) {
+      server.send(409, "text/plain", "Stop the spindle first.");
+      return;
+    }
+    if (nextDuprFlag || nextStartsFlag || nextModeFlag) {  // a new pitch / starts / mode not applied yet
+      server.send(503, "text/plain", "Busy");
+      return;
+    }
+    threadCatchOffset = spindleModulo(spindlePosGlobal - spindleFromPos(&z, z.posGlobal));
+    threadCatchDupr = dupr;
+    threadCatchStarts = starts;
+    threadCatchSet = true;
+    server.send(200, "text/plain", "Thread caught");
+    return;
+  }
   if (what == "halt") {
     if (!isOn) haltManualMoves();
     server.send(200, "text/plain", "Stopped");
@@ -949,6 +1003,7 @@ void handleLathe() {
     setConeRatio(c);
   }
   if (server.hasArg("aux")) auxForward = server.arg("aux") == "1";
+  if (server.hasArg("from")) latheStartPass = constrain(server.arg("from").toInt(), 1, (int)PASSES_MAX); // firmware 1.67
   // A new pitch, starts, cone ratio or mode is applied by loop(), and applying it moves the axes' position origin
   // (markOrigin): the stops are worked out only after that, in the frame they will be used in.
   unsigned long t0 = millis();
