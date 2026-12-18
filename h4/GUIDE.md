@@ -494,6 +494,25 @@ Do it in this order, the motors free to move, nothing in the chuck, a hand on th
    a broken tool. The H4 reads the program up to line N without moving (all modes, offsets, F as in a full run),
    goes up to the program's highest Z so far, across to the start of line N, pauses: switch the router on (new
    tool: touch off Z first), *Resume*: it goes down slowly to the start and carries on. Not after threading.
+6. **Indexing** (app 1.97, its own screen in the menu): work with the chuck standing and C dividing. Choose *where*
+   (periphery / face) and the *head* (a fixed tool, as on a shaper / a router); the screen shows only the work that
+   fits:
+   - periphery, fixed tool: **keyway / splines**, outside or in a bore: Z strokes towards the chuck at the stroke
+     feed, back fast with the tool lifted, each stroke deeper by the depth per stroke; C turns 360 / n between the
+     slots. A slot wider than the tool: more cuts beside it (C turned by the width on the Ø given). **Marks** (a
+     scale): a short stroke along Z at each division, every 5th and 10th longer;
+   - face, fixed tool: **marks** from the outer edge towards the centre (a dial);
+   - face, router: **holes / marks** on a circle (the radius is where the router is put), in pecks or at once;
+   - periphery, router: **holes / marks** across, or **slots** along Z with an end mill, deeper each pass. The
+     router's axis must be at the centre height.
+
+   The screen makes a G-code program (*Program* shows it) that runs in GCODE mode in G91 from where the tool
+   stands: put the tool where the note under the values says (*Jog ▾* opens the jog box), then *PROGRAM ▸ START*:
+   the page sends it as `indexing.ngc`, the H4 checks it and asks as for any program, and the CNC screen opens
+   (*Pause*, *Resume*, **STOP**). C turns only with the tool clear of the part, and the program ends where it
+   started, C too. The router is switched on by hand: the program stops at its start (*Resume* when it runs).
+   Needed: the C axis on, and *Settings › GCODE mode › Pause the program when the spindle stops* off (the chuck
+   stands: the program would wait); the page says so and does not start otherwise.
 
 ## 10 Jogging and the gamepad
 
