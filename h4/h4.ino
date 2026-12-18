@@ -3998,6 +3998,9 @@ void setIsOnFromLoop(bool on) {
     opIndexAdvanceFlag = false;
     opSubIndex = 0;
     setupIndex = 0;
+    // Firmware 1.66 (as the original H5, 36a5933): a jog while OFF leaves the motor's direction pin as the jog set it,
+    // and the async step timer only counts by the sign of dupr - set the direction again before it steps.
+    if (mode == MODE_ASYNC || mode == MODE_A1) updateAsyncTimerSettings();
   }
 }
 

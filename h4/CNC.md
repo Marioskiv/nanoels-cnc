@@ -159,6 +159,14 @@ the axis went on moving long after the operator had stopped. The app's declared 
 after a restart or a Home All of Z (the H4's machine frame, where the app kept it, is set anew then): it was drawn,
 and checked against the jaws, far from where it is.
 
+### Constant feed and the A1 mode (firmware 1.66)
+
+Two faults of the original H4 code, both fixed the same way in the original H5: the step timer was set up as an 80 Hz
+timer (Arduino-ESP32 3.x takes a frequency, the old code passed a prescaler), so Constant feed and the A1 mode did not
+move; and a jog with the H4 OFF left the motor's direction pin as the jog set it, so after a jog the other way ON drove
+the motor the wrong way while the H4 counted the right way. Now the timer runs at 1 MHz and ON sets the direction again.
+Test: `test/h4sim/lathe_test.py` (the motor measured from the pins after a jog either way).
+
 ### C as the spindle in the lathe modes (firmware 1.63, app 1.82)
 
 When the chuck is turned by the C stepper through a belt, the lathe modes can turn it with C instead of the spindle
