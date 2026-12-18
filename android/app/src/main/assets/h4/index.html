@@ -208,7 +208,11 @@ canvas{background:#000;border-radius:8px;display:block;margin:auto;max-width:100
 .ltfields .sel{border:1px solid var(--line);border-radius:9px;background:var(--tile);color:var(--fg);padding:7px 8px;font:600 14px system-ui;width:100%}
 .ltinfo{font-size:12.5px;color:var(--dim);line-height:1.35}.ltinfo .bad{color:var(--bad)}.ltinfo .ltmore{font-weight:700}.ltinfo .ddb{display:inline-flex;vertical-align:middle;margin:1px 4px 1px 0}.ltmoresh p{margin:0 0 9px;line-height:1.45}
 .ltnow{font:11.5px/1.35 ui-monospace,monospace;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ltbot{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center}
+.ltbot{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}
+/* app 1.96: feed % while an operation runs; the spindle turning backwards */
+.ltfeed{display:flex;align-items:center;gap:6px}.ltfeed button{border:1px solid var(--line);border-radius:9px;background:var(--tile);color:var(--fg);font:800 20px system-ui;width:44px;height:40px}
+.ltfeed span{display:flex;flex-direction:column;align-items:center;min-width:58px;line-height:1.1}.ltfeed small{color:var(--dim);font-size:11px}.ltfeed b{font:700 18px ui-monospace,monospace}
+.ltrev{color:var(--bad);font-weight:800;font-size:13px;line-height:1.3}.ltinfo .ltgdok.on{border-color:var(--or);color:var(--or)}
 .ltstart{position:relative;overflow:hidden;border:0;border-radius:12px;background:var(--ok);color:#fff;font-weight:800;letter-spacing:.04em;padding:13px 22px;min-width:190px}
 .ltstart .fill{position:absolute;inset:0;width:0;background:rgba(255,255,255,.3)}.ltstart span{position:relative}.ltstart.run{background:var(--acc)}
 .ltprog{display:flex;flex-direction:column;gap:4px;min-width:0}.ltprog .bar{height:8px;border-radius:99px;background:var(--tile);border:1px solid var(--line);overflow:hidden}
@@ -291,7 +295,8 @@ button.ddb.on{border-color:var(--or)}button.ddb.on>i{transform:rotate(180deg)}bu
 <div class="ltsyn" id="ltSyn" hidden></div><button type="button" class="ltjogt" id="ltJogT" onclick="ltJogToggle()"></button><div class="ltjog" id="ltJog" hidden></div><div class="ltstops" id="ltStops" hidden><span id="ltStopsT"></span><button type="button" onclick="ltStopsClear()" id="ltStopsB"></button></div></div>
 <div class="card ltpanel" id="ltForm"></div></div></div>
 <div class="ltbot"><button type="button" class="ltstart" id="ltStart"><span class="fill" id="ltFill"></span><span id="ltStartT"></span></button>
-<div class="ltprog"><div class="bar"><div id="ltBar"></div></div><small id="ltProg"></small><small class="ltnow" id="ltNow"></small></div></div>
+<div class="ltprog"><b class="ltrev" id="ltRev" hidden></b><div class="bar"><div id="ltBar"></div></div><small id="ltProg"></small><small class="ltnow" id="ltNow"></small></div>
+<div class="ltfeed" id="ltFeed" hidden><button type="button" data-f="-1">&minus;</button><span><small id="ltFeedL"></small><b id="ltFeedV">100%</b></span><button type="button" data-f="1">+</button></div></div>
 </section>
 <section class="scr" data-tab="program" hidden>
 <div class="cncback"><button type="button" onclick="tab('control')">&lsaquo; CNC Control</button></div>
@@ -459,7 +464,7 @@ if(DEMO)(function(){
    line:S.running?lines[Math.min(lines.length-1,6+Math.floor(S.progress*pts.length))]:'',progress:S.progress,program:S.program,
    programLoaded:S.program?1:0,underruns:0,estop:0,running:S.running?1:0,fsTotal:10e6,fsUsed:4200,psram:2e6,heap:150000,
    wifi:'DEMO - no H4 connected, nothing moves',lcd:['DEMO','X '+S.x.toFixed(3),'Z '+S.z.toFixed(3),'C '+S.c.toFixed(2)],
-   restart:'',lzv:S.lzv,lxv:S.lxv,mode:S.running?9:S.mode,rpm:S.running?0:820,lathe:Object.assign({flank:0,fa:29.5,tt:0,td:1},S.lt,{ang:(S.ang=(S.ang+29)%360),zm:S.z+S.dz,xm:S.x+S.dx,done:S.lt.done||0}),boot:1,
+   restart:'',lzv:S.lzv,lxv:S.lxv,mode:S.running?9:S.mode,rpm:S.running?0:820,lathe:Object.assign({flank:0,fa:29.5,tt:0,td:1,fp:100,from:1,cat:-1,sg:(S.sg=(S.sg||0)+(S.running?0:2733))},S.lt,{ang:(S.ang=(S.ang+29)%360),zm:S.z+S.dz,xm:S.x+S.dx,done:S.lt.done||0}),boot:1,
    homed:S.homed,mx:S.x-24.039,mz:S.z-10,homing:0,a2:1,in:7,act:[0,0,0],use:[1,1,0],log:S.log.length,
    diag:{isrUs:3.2,lateUs:0.6,late:0,rate:S.running?24000:0,limit:100000,steps:S.steps,movePulses:S.steps?120:0,movePulseMinUs:5.1,movePulseMaxUs:5.4,loopGapMs:1.2,loopLong:0,timer:'IRAM (runs while the flash is busy)'},benchN:S.benchN,bench:S.bench,fo:S.fo,ro:S.ro,wcs:'G54',rssi:-52,fw:'demo'}}
  const cfgItems=[{k:'xSteps',t:'l',v:2400,g:'X axis',l:'Motor steps per screw turn',u:'steps'},{k:'xScrew',t:'l',v:20000,g:'X axis',l:'Travel per screw turn',u:'du'},
@@ -1470,6 +1475,12 @@ const LTT={en:{tabs:{control:'CNC (G-code)',lathe:'Lathe',program:'G-code',h4:'H
    pend:'With α {a}° (1:{k}) work out:',useS:'Ø small {v}',useB:'Ø large {v}',useL:'Length {v}',
    help:'Taper: how it is worked out',helpHtml:'<p>A taper has four values: <b>Ø large D</b>, <b>Ø small d</b>, <b>length L</b> and the angle. Give any three: the page works out the fourth.</p><p><b>Half angle α</b> (the angle of the cut against the axis; the compound slide angle of a manual lathe): <code>tan α = (D − d) / (2 L)</code>, so <code>α = atan((D − d) / (2 L))</code>. The included angle is 2α.</p><p><b>Taper 1:k</b> (the Ø changes 1 mm every k mm of length): <code>k = L / (D − d)</code>, and <code>tan α = 1 / (2 k)</code>.</p><p>From the angle: <code>d = D − 2 L tan α</code> · <code>D = d + 2 L tan α</code> · <code>L = (D − d) / (2 tan α)</code>.</p><p>{ex}</p><p>Tap <b>Angle…</b> (degrees) or <b>1:k…</b>, then the value to work out: Ø small, Ø large or length; the other two stay as they are.</p>',
    helpEx:'Now: D {D}, d {d}, L {L}: tan α = ({D} − {d}) / (2 × {L}) = {t} → α = {a}°, included {b}°, 1:{k}.',chBtn:'Chamfer…',angAsk:'Half angle α (degrees): Ø small comes from it',chAskE:'Chamfer size c mm (Ø large = part Ø {d})',chAskI:'Chamfer size c mm (Ø small = hole Ø {d})',chAng:'Chamfer angle (degrees)',bad:'Not possible with these values.',start:'Chamfer {c} × {a}°: START with the tool {z} mm in front of the face, at Ø {d}.',go:'Take the tool there',front:'First bring the tool in front of the face (Z above 0), in the air.',big:'A chamfer over 1 mm in one pass: in steel better in steps (1 mm, then the full size).'},vAll:'All',vClose:'Close',passOf:'Pass {k} of {n}',
+  run:{feed:'Feed',feedT:'Feed % while it runs: 10 ... 200 % of the operation\'s feed, back to 100 % at its end (not for threads)',
+   rev:'The spindle turns backwards: the H4 waits and does not cut. STOP, set the spindle forward, start again.',
+   stoppedAt:'Stopped in pass {k} of {n}.',resume:'Continue from pass {k}',fresh:'From the beginning',startFrom:'HOLD: FROM PASS {k}',
+   resumeOn:'START goes on from pass {k}: the tool first goes to the start, then cuts at the depth of pass {k}.',
+   catchB:'Catch the thread…',caught:'Thread caught: the passes cut in that groove.',forget:'Forget it',forgot:'Thread catch forgotten.',catchDone:'Thread caught.',catchSpin:'Stop the spindle first.',
+   catchAsk:'Catch a thread that is already cut (after a stop, a new tool or a restart):\n1. Spindle stopped, the H4 OFF.\n2. Bring the tool tip into the groove: turn the chuck by hand and move Z with the arrows until the tip sits in the middle of the groove.\n3. OK: the H4 keeps where the groove is, and the next passes of this pitch cut in it. Then move the tool away as usual.'},
   inside:'The start (Z {z}) is inside the part: at every pass the tool goes in straight there - it needs a tool that also cuts on its side (grooving or neutral).',
   part:{title:'Part',short:'Part Ø{d}×{l}',help:'With the face at Z0 (touch Z0 first). The length is measured from the face to the jaws. The part Ø of the forms then comes from here, and what an operation started here takes off is taken off the part.',d:'Part Ø mm',len:'Out of the jaws mm',bore:'Bore Ø mm (0: solid)',new:'New part',none:'No part',bad:'Part Ø and length above 0, bore smaller than the part.',made:'Part set: face at Z0.',jaw:'This reaches the jaws ({d} mm left, at least 2 mm needed).',wall:'The final Ø reaches the bore: it would cut through the tube.',boot:'The H4 restarted: check the part (Part, New part) - its position may have changed.'},noSafe:'Safe distance 0: from where it stands the tool goes straight (both axes) to the start: make sure nothing is in the way.',
   ok:'OK',cancel:'Cancel',clear:'Empty',
@@ -1510,6 +1521,12 @@ const LTT={en:{tabs:{control:'CNC (G-code)',lathe:'Lathe',program:'G-code',h4:'H
    pend:'Με α {a}° (1:{k}) υπολόγισε:',useS:'Μικρή Ø {v}',useB:'Μεγάλη Ø {v}',useL:'Μήκος {v}',
    help:'Κώνος: πώς υπολογίζεται',helpHtml:'<p>Ο κώνος έχει τέσσερις τιμές: <b>μεγάλη Ø D</b>, <b>μικρή Ø d</b>, <b>μήκος L</b> και τη γωνία. Δώσε όποιες τρεις θέλεις: η σελίδα βγάζει την τέταρτη.</p><p><b>Μισή γωνία α</b> (η γωνία της κοπής ως προς τον άξονα· η γωνία του σβουριού στον χειροκίνητο τόρνο): <code>tan α = (D − d) / (2 L)</code>, άρα <code>α = atan((D − d) / (2 L))</code>. Η ολική γωνία είναι 2α.</p><p><b>Κωνικότητα 1:k</b> (η Ø αλλάζει 1 mm κάθε k mm μήκους): <code>k = L / (D − d)</code>, και <code>tan α = 1 / (2 k)</code>.</p><p>Από τη γωνία: <code>d = D − 2 L tan α</code> · <code>D = d + 2 L tan α</code> · <code>L = (D − d) / (2 tan α)</code>.</p><p>{ex}</p><p>Πάτα <b>Γωνία…</b> (μοίρες) ή <b>1:k…</b>, μετά την τιμή που θέλεις να βγει: μικρή Ø, μεγάλη Ø ή μήκος· οι άλλες δύο μένουν ως έχουν.</p>',
    helpEx:'Τώρα: D {D}, d {d}, L {L}: tan α = ({D} − {d}) / (2 × {L}) = {t} → α = {a}°, ολική {b}°, 1:{k}.',chBtn:'Λοξότμηση…',angAsk:'Μισή γωνία α (μοίρες): από αυτή βγαίνει η μικρή Ø',chAskE:'Λοξότμηση: μέγεθος c mm (μεγάλη Ø = Ø κομματιού {d})',chAskI:'Λοξότμηση: μέγεθος c mm (μικρή Ø = Ø τρύπας {d})',chAng:'Γωνία λοξότμησης (μοίρες)',bad:'Δεν γίνεται με αυτές τις τιμές.',start:'Λοξότμηση {c} × {a}°: ΕΚΚΙΝΗΣΗ με το κοπτικό {z} mm μπροστά από το πρόσωπο, στην Ø {d}.',go:'Πήγαινε το κοπτικό εκεί',front:'Φέρε πρώτα το κοπτικό μπροστά από το πρόσωπο (Z πάνω από 0), στον αέρα.',big:'Λοξότμηση πάνω από 1 mm σε ένα πέρασμα: σε χάλυβα καλύτερα σε βήματα (1 mm, μετά όλο).'},vAll:'Όλο',vClose:'Κοντινό',passOf:'Πέρασμα {k} από {n}',
+  run:{feed:'Πρόωση',feedT:'Πρόωση % όσο τρέχει: 10 … 200 % της πρόωσης της κατεργασίας, ξανά 100 % στο τέλος της (όχι στα σπειρώματα)',
+   rev:'Η άτρακτος γυρίζει ανάποδα: το H4 περιμένει και δεν κόβει. STOP, βάλε την άτρακτο εμπρός, ξεκίνα ξανά.',
+   stoppedAt:'Σταμάτησε στο πέρασμα {k} από {n}.',resume:'Συνέχεια από το πέρασμα {k}',fresh:'Από την αρχή',startFrom:'ΚΡΑΤΑ: ΑΠΟ ΠΕΡΑΣΜΑ {k}',
+   resumeOn:'Η ΕΚΚΙΝΗΣΗ συνεχίζει από το πέρασμα {k}: το κοπτικό πηγαίνει πρώτα στην αρχή και κόβει στο βάθος του περάσματος {k}.',
+   catchB:'Πιάσε το σπείρωμα…',caught:'Το σπείρωμα πιάστηκε: τα περάσματα κόβουν σε εκείνο το αυλάκι.',forget:'Ξέχασέ το',forgot:'Το πιάσιμο του σπειρώματος ξεχάστηκε.',catchDone:'Το σπείρωμα πιάστηκε.',catchSpin:'Σταμάτησε πρώτα την άτρακτο.',
+   catchAsk:'Πιάσιμο σπειρώματος που είναι ήδη κομμένο (μετά από στάση, νέο κοπτικό ή επανεκκίνηση):\n1. Άτρακτος σταματημένη, το H4 OFF.\n2. Φέρε τη μύτη του κοπτικού μέσα στο αυλάκι: γύρισε το τσοκ με το χέρι και κίνησε τον Z με τα βέλη ώσπου η μύτη να κάθεται στη μέση του αυλακιού.\n3. OK: το H4 κρατά πού είναι το αυλάκι και τα επόμενα περάσματα αυτού του βήματος κόβουν μέσα του. Μετά απομάκρυνε το κοπτικό κανονικά.'},
   inside:'Η αρχή (Z {z}) είναι μέσα στο κομμάτι: σε κάθε πέρασμα το κοπτικό μπαίνει εκεί κάθετα — χρειάζεται κοπτικό που κόβει και στο πλάι (αυλακωτής ή ουδέτερο).',
   part:{title:'Κομμάτι',short:'Κομμάτι Ø{d}×{l}',help:'Με το πρόσωπο στο Z0 (πρώτα Άγγιγμα Z0). Το μήκος μετριέται από το πρόσωπο ως τις σιαγόνες. Η Ø κομματιού των φορμών παίρνεται από εδώ, και ό,τι αφαιρεί μια κατεργασία που ξεκίνησε εδώ αφαιρείται από το κομμάτι.',d:'Ø κομματιού mm',len:'Έξω από τις σιαγόνες mm',bore:'Ø τρύπας mm (0: συμπαγές)',new:'Νέο κομμάτι',none:'Χωρίς κομμάτι',bad:'Ø και μήκος πάνω από 0, τρύπα μικρότερη από το κομμάτι.',made:'Το κομμάτι ορίστηκε: πρόσωπο στο Z0.',jaw:'Φτάνει στις σιαγόνες (μένουν {d} mm, χρειάζονται τουλάχιστον 2).',wall:'Η τελική Ø φτάνει στην τρύπα: θα τρυπούσε τον σωλήνα.',boot:'Το H4 επανεκκίνησε: έλεγξε το Κομμάτι (Κομμάτι, Νέο κομμάτι) — η θέση του μπορεί να άλλαξε.'},noSafe:'Απόσταση ασφαλείας 0: από εκεί που στέκεται, το κοπτικό πηγαίνει ευθεία (και οι δύο άξονες) στην αρχή: βεβαιώσου ότι δεν υπάρχει εμπόδιο.',
   ok:'OK',cancel:'Άκυρο',clear:'Κενό',
@@ -1670,6 +1687,8 @@ $('ltForm').addEventListener('click',async e=>{const b=e.target.closest('button'
   T.side=int?1:0;T.za=v.za;T.len=v.len;T.dfin=t?t.mid:+v.dnom;
   if(int?!(T.dstock<T.dfin):!(T.dstock>T.dfin))T.dstock=+(T.dfin+(int?-2:2)).toFixed(3);
   T.prep=t?{n:t.n,int:int?1:0,lo:t.lo,hi:t.hi,mid:t.mid,c:t.iso?(int?'6H':'6g'):''}:null;ltPre[4]='';ltSave();ltOp=4;ltForm();if(st.lathe)ltShow();return}
+ if(b.dataset.rs){if(st.on)return;if(ltResume){if(b.dataset.rs=='1')ltResume.use=!ltResume.use;else ltResume=null}ltInfo();ltShow();return}
+ if(b.dataset.cat){if(st.on)return;ltCatchClick(b.dataset.cat=='1');return}
  if(b.dataset.more){sheet(L.t[ltCur()]+' · '+L.more,'<div class="ltmoresh">'+ltMore.map(s=>'<p>'+s+'</p>').join('')+'</div>');return}
  if(b.dataset.h){ltHelp=!ltHelp;const h=$('ltForm').querySelector('.lthelp');if(h)h.hidden=!ltHelp;return}
  if(b.dataset.z){if(st.on){msg(L.busy);return}
@@ -1760,6 +1779,7 @@ let ltLast={};const ltPut=(id,html)=>{if(ltLast[id]!==html){ltLast[id]=html;cons
 function ltInfo(){if(!$('ltInfo')||!st.lathe)return;const L=ltT(),m=ltCur(),v=ltV[m],q=ltPlan(),out=[],err=ltCheck(),f3=x=>(+x).toFixed(3);
  if(JSON.stringify(gdState())!==ltGdKey){ltForm();return} // the zero buttons' marks follow the guard
  recNote(out);
+ runNote(m,q,out);
  {const g=gdNote(m,true);if(g)out.push('<b class="bad">'+g+'</b>')}
  if(m==4)msNote(v,out); // also when the part (cut to the final Ø) leaves nothing to cut
  advNote(m,v,out);
@@ -1848,10 +1868,15 @@ function ltShow(){const L=ltT(),l=st.lathe;if(!l)return;const u=st.inch?'in':'mm
  if(sz||sx){$('ltStopsT').textContent=L.stops.replace('{s}',[sz?'Z '+ord(l.zr==null?null:ltZs(l.zr),l.zl==null?null:ltZs(l.zl)):'',sx?'XRØ'[2-ltXv()]+' '+ord(l.xr==null?null:ltXn(l.xr),l.xl==null?null:ltXn(l.xl)):''].filter(Boolean).join(' · '));$('ltStopsB').textContent=L.stopsClr}
  if(st.on&&l.op>ltOpSeen)ltOpSeen=l.op;
  partBoot();
- if(ltWasOn&&!st.on&&ltJob){const j=ltJob;ltJob=null;partAfterJob(j,l);partFill(ltCur());msEnd(j,l);recEnd(j,l);if(ltPart||j.m==4||ltRec.cur>=0)ltForm();
+ if(ltWasOn&&!st.on&&ltJob){const j=ltJob;ltJob=null;ltResumeSet(j,l);partAfterJob(j,l);partFill(ltCur());msEnd(j,l);recEnd(j,l);if(ltPart||j.m==4||ltRec.cur>=0)ltForm();
   if(j.sp&&!ltAbort){if(Math.max(ltOpSeen,+l.op||0)>=j.passes&&j.start&&Math.abs(st.x-j.start[1])<0.05)ltRetract(j.sp);else msg(L.safeStop)}}
  ltWasOn=!!st.on;
- const sb=$('ltStart');sb.classList.toggle('run',!!st.on);$('ltStartT').textContent=st.on?L.running:L.start;
+ const sb=$('ltStart'),rs=st.on?null:ltResumeFor(ltPlan(),ltCur());sb.classList.toggle('run',!!st.on);$('ltStartT').textContent=st.on?L.running:rs&&rs.use?L.run.startFrom.replace('{k}',rs.k):L.start;
+ // app 1.96 (firmware 1.67): the feed % while turning, facing, a taper, parting or constant feed runs
+ {const fp=l.fp,show=!!st.on&&fp!=null&&[2,3,4,5,6].includes(m);$('ltFeed').hidden=!show;if(show){$('ltFeedL').textContent=L.run.feed;$('ltFeed').title=L.run.feedT;ltPut('ltFeedV',fp+'%')}}
+ // the spindle counts down (lathe.sg) in an operation that follows it: it turns backwards, the H4 only waits
+ {const g=l.sg,t=Date.now();if(g!=null&&st.on&&[3,4,5,6,7,8].includes(m)){if(ltSg&&t-ltSg[0]<3000){const d=g-ltSg[1];ltSgBack=d<-8?ltSgBack+1:(d>8?0:ltSgBack)}ltSg=[t,g]}else{ltSg=null;ltSgBack=0}
+  const rv=ltSgBack>=2;$('ltRev').hidden=!rv;if(rv)$('ltRev').textContent=L.run.rev}
  const pm=[4,5,6,7,8].includes(m);$('ltBar').style.width=st.on&&pm&&l.passes?Math.min(100,100*l.op/l.passes)+'%':'0';
  const c=ltCur(),cp=ltV[c]&&ltV[c].passes;
  $('ltProg').textContent=st.on?(L.m[m]||'')+(pm?' · '+L.pass+' '+Math.min(l.op+1,l.passes)+' / '+l.passes:''):(L.m[c]||'')+(cp?' · '+cp+' '+L.passes:'')+' · '+L.ready;
@@ -1868,7 +1893,30 @@ function ltSafe(q){const m=q.mode,v=ltV[m]||{};if(![4,5,6,7,8].includes(m)||!q.s
  // a left-hand thread starts at the chuck end: the H4 moves X and Z together to its start, so the tool first goes
  // out to the safe X and along Z to that start from outside; the safe Z is used for the way back only
  return {x,z,za:lh?(x==null?null:zs):z}}
-let ltAbort=false,ltJob=null,ltWasOn=false,ltOpSeen=0;
+let ltAbort=false,ltJob=null,ltWasOn=false,ltOpSeen=0,ltSg=null,ltSgBack=0;
+// app 1.96 (firmware 1.67): turning, facing or a thread stopped before its end goes on from the pass it stopped in
+// (/lathe from=n: the H4 first goes to the start as always, then cuts at that pass's depth) - offered while the form
+// is the same as at its START; the passes before are not cut again.
+let ltResume=null;
+function ltResumeSet(j,l){ltResume=null;if(![4,5,7].includes(j.m)||+(l.done||0)>j.done0||l.from===undefined)return;
+ const s=Math.max(1,j.starts),n=Math.round(j.passes/s),k=Math.ceil(Math.max(ltOpSeen,+l.op||0)/s);
+ if(k>=2&&k<=n)ltResume={m:j.m,key:JSON.stringify(j.q),k,n,use:false}}
+function ltResumeFor(q,m){return ltResume&&ltResume.m==m&&ltResume.key==JSON.stringify(q)?ltResume:null}
+// the notes: continue from a pass; catching a thread already cut (firmware 1.67: lathe.cat, -1 = none)
+function runNote(m,q,out){if(st.on)return;const L=ltT().run,r=ltResumeFor(q,m);
+ if(r)out.push('<b>'+L.stoppedAt.replace('{k}',r.k).replace('{n}',r.n)+'</b> <button type="button" class="ltgdok'+(r.use?' on':'')+'" data-rs="1">'+(r.use?'✓ ':'')+L.resume.replace('{k}',r.k)+'</button> <button type="button" class="ltgdok" data-rs="0">'+L.fresh+'</button>');
+ if(r&&r.use)out.push(L.resumeOn.replace(/\{k\}/g,r.k)); // in Details: the START button says it
+ const l=st.lathe;if(m!=7||!l||l.cat===undefined)return;
+ const c=+l.cat>=0&&st.mode==7&&Math.abs(+l.pitch-(+q.pitch))<1e-4&&+l.starts==+q.starts;
+ out.push(c?'<b>'+L.caught+'</b> <button type="button" class="ltgdok" data-cat="0">'+L.forget+'</button>':'<button type="button" class="ltgdok" data-cat="1">'+L.catchB+'</button>')}
+// The H4 takes this thread's pitch and starts, then where the groove is (the tool put into it, spindle standing).
+async function ltCatchClick(on){const L=ltT().run;
+ if(!on){try{await post('/lathe?do=catch&clear=1');msg(L.forgot)}catch(e){msg(T(e.message))}ltInfo();return}
+ if(+st.rpm>0){msg(L.catchSpin);return}
+ if(!confirm(L.catchAsk))return;const q=ltPlan();
+ try{await post('/lathe?mode=7&pitch='+(+q.pitch).toFixed(5)+'&starts='+q.starts);
+  for(let i=0;;i++){try{await post('/lathe?do=catch');break}catch(e){if(i>=3||!/Busy/.test(e.message))throw e;await ltSleep(400)}}
+  msg(L.catchDone)}catch(e){msg(T(e.message))}ltInfo()}
 document.addEventListener('click',e=>{if(e.target.closest('.hstop'))ltAbort=true},true);
 const ltSleep=ms=>new Promise(r=>setTimeout(r,ms));
 // one axis to a place (displayed units), then wait until it is there; STOP ends it
@@ -1880,10 +1928,14 @@ async function ltStartGo(){const L=ltT();if(st.on)return;if(st.lathe&&st.lathe.m
  const err=ltCheck();if(err){msg(err);return}
  if(gdNote(ltCur(),false)){msg(L.gd.refuse);return}
  const q=ltPlan(),p=new URLSearchParams();for(const [k,v] of Object.entries(q))if(k!='start'&&k!='xb')p.set(k,v===''?'':(typeof v=='number'?+v.toFixed(5):v));
+ {const rs=ltResumeFor(q,ltCur());if(rs&&rs.use)p.set('from',rs.k)}ltResume=null;
  ltAbort=false;ltJob=null;
  try{await post('/lathe?'+p.toString());await ltSleep(300);
   const sp=ltSafe(q);if(sp){$('ltStartT').textContent=L.approach;if(sp.x!=null)await ltGoto('x',sp.x);if(sp.za!=null)await ltGoto('z',sp.za)}
   const m=ltCur();await post('/lathe?do=start');ltJob={sp,start:q.start,passes:(q.passes||1)*(q.starts||1),q,m,v:Object.assign({},ltV[m]),z0:st.z,x0:st.x,done0:+(st.lathe&&st.lathe.done||0),starts:q.starts||1};ltOpSeen=0}catch(e){msg(e.message)}}
+$('ltFeed').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!st.on||!st.lathe||st.lathe.fp==null)return;
+ const fp=+st.lathe.fp,n=Math.max(10,Math.min(200,fp+10*(+b.dataset.f)));if(n==fp)return;
+ try{await post('/lathe?do=feed&pct='+n);st.lathe.fp=n;ltPut('ltFeedV',n+'%')}catch(err){msg(T(err.message))}});
 (function(){const b=$('ltStart');let t=null,t0=0;const end=()=>{clearInterval(t);t=null;$('ltFill').style.width='0'};
  const go=e=>{if(st.on||t)return;e.preventDefault();t0=performance.now();t=setInterval(()=>{const k=Math.min(1,(performance.now()-t0)/800);$('ltFill').style.width=k*100+'%';if(k>=1){end();ltStartGo()}},30)};
  b.addEventListener('pointerdown',go);['pointerup','pointerleave','pointercancel'].forEach(v=>b.addEventListener(v,end));
@@ -1957,7 +2009,7 @@ function partFrameCheck(){if(!ltPart||!st.lathe||st.lathe.zm==null)return;const 
  if(ltPart.boot===st.boot&&!homedNow)return;
  ltPart.z0=0-partOff();ltPart.boot=st.boot;partSave()}
 function partNew(d,len,bore){const n=Math.max(2,Math.round(len/PSTEP)+1);
- ltPart={d,len,bore,boot:st.boot,z0:0-partOff(),ro:Array(n).fill(d/2),ri:Array(n).fill(bore/2),thr:[],cut:0};partSave();gdEvent('part',true,false)}
+ ltPart={d,len,bore,boot:st.boot,z0:0-partOff(),ro:Array(n).fill(d/2),ri:Array(n).fill(bore/2),thr:[],cut:0};partSave();if(st.lathe&&st.lathe.cat!==undefined)post('/lathe?do=catch&clear=1').catch(()=>{});gdEvent('part',true,false)}
 // largest outside radius over a Z range (display, H4 frame), or null when the range misses the part
 function partRMax(za,zb){if(!ltPart)return null;const a=Math.min(za,zb),b=Math.max(za,zb);let r=null;
  for(let i=0;i<ltPart.ro.length;i++){const z=partZ(i);if(z>=a-1e-9&&z<=b+1e-9&&ltPart.ro[i]>0)r=Math.max(r||0,ltPart.ro[i])}return r}

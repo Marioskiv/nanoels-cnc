@@ -916,6 +916,10 @@ void handleLathe() {
       server.send(409, "text/plain", "Stop the spindle first.");
       return;
     }
+    if (nextDuprFlag || nextStartsFlag || nextModeFlag) {  // a new pitch / starts / mode not applied yet
+      server.send(503, "text/plain", "Busy");
+      return;
+    }
     threadCatchOffset = spindleModulo(spindlePosGlobal - spindleFromPos(&z, z.posGlobal));
     threadCatchDupr = dupr;
     threadCatchStarts = starts;

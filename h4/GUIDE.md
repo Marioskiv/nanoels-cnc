@@ -388,6 +388,19 @@ program runs.
   The form takes the Ø at the face and the thread length for a tight joint; **Taper first** fills the Taper operation
   with the cone to turn (R) or bore (Rc) before the thread. During each pass X follows Z by 1:16 (`/lathe` `tt`, `td`);
   the retract clears the larger end before Z goes back. The drawing shows the thread straight.
+  **Catch the thread…** (firmware 1.67, app 1.96; under Thread): to go on with a thread already cut after a stop, a
+  new tool or an H4 restart. With the spindle stopped and the H4 OFF, put the tool tip into the groove (turn the chuck by
+  hand, move Z with the arrows), then OK: the H4 takes this thread's pitch and starts and keeps where the groove is
+  (`/lathe do=catch`); the next passes of that pitch cut in it, until *Forget it* (`clear=1`), a new part or a restart.
+  Check it in the air first.
+  **Continue from pass n** (firmware 1.67, app 1.96; turning, facing, threads): after a STOP in the middle, the note
+  offers to go on from the pass it stopped in (`/lathe from=n`): the H4 first goes to the start, then cuts at that
+  pass's depth. Offered while the form is the same as at that START.
+  **Feed %** (firmware 1.67, app 1.96): while turning, facing, a taper, parting or constant feed runs, − / + at the
+  bottom right change the feed in steps of 10 % (10 ... 200 %, `/lathe do=feed pct=`); at the end of the operation
+  the feed is the form's again. Not for threads (their pitch), the gearbox or the sphere.
+  **The spindle turns backwards** (app 1.96): an operation that follows the spindle only waits then (the tool stays
+  at the start); the page says so in red (from `/status` `lathe.sg`, the spindle's count).
   **Infeed** (firmware 1.18): *Radial* (as before) or *Flank*: each pass also moves along the thread by its
   depth × tan of the flank angle, in the direction of the cut: 29.5° for 60° threads (metric, UNC/UNF); since
   firmware 1.64 (app 1.91) the app sends the angle of each thread, 14.5° for Tr (30°) and 27° for G (55°) (an older
