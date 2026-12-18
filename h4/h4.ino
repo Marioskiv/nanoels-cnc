@@ -184,7 +184,7 @@ const bool WIFI_ENABLED = true; // web page on the controller: G-code files, sta
 #define SOFTWARE_VERSION 12
 // Version of this CNC fork's firmware: the app compares it with the newest "firmware-v..." release on GitHub.
 // Raise it with every firmware change that is released.
-#define FW_VERSION "1.65"
+#define FW_VERSION "1.66"
 
 // To be changed whenever a different PCB / encoder / stepper / ... design is used.
 #define HARDWARE_VERSION 4
@@ -755,7 +755,11 @@ int gcodeProgramCharIndex = 0;
 const char* volatile gcodeProgramData = "";
 volatile int gcodeProgramSize = 0;
 
-hw_timer_t *async_timer = timerBegin(80);
+// Firmware 1.66 (as the original H5, 21065b3 / issue 252): Arduino-ESP32 3.x takes the timer's frequency here, not
+// the old prescaler: timerBegin(80) asked for an 80 Hz timer (below what the hardware can count: no timer at all), while
+// getTimerLimit() counts in microseconds. So Constant feed and the A1 mode did not move (or failed to start).
+#define ASYNC_TIMER_HZ 1000000
+hw_timer_t *async_timer = timerBegin(ASYNC_TIMER_HZ);
 bool timerAttached = false;
 
 // GCODE mode as a CNC: state shared by taskGcode (core 0), loop() (core 1) and the step interrupt.
@@ -3705,7 +3709,7 @@ unsigned int getTimerLimit() {
   if (dupr == 0) {
     return 65535;
   }
-  return min(long(65535), long(1000000 / (z.motorSteps * abs(dupr) / z.screwPitch)) - 1); // 1000000/Hz - 1
+  return min(long(65535), long(ASYNC_TIMER_HZ / (z.motorSteps * abs(dupr) / z.screwPitch)) - 1); // timer ticks per step - 1
 }
 
 // Only used for async movement in ASYNC and A1 modes.
@@ -3994,6 +3998,9 @@ void setIsOnFromLoop(bool on) {
     opIndexAdvanceFlag = false;
     opSubIndex = 0;
     setupIndex = 0;
+    // Firmware 1.66 (as the original H5, 36a5933): a jog while OFF leaves the motor's direction pin as the jog set it,
+    // and the async step timer only counts by the sign of dupr - set the direction again before it steps.
+    if (mode == MODE_ASYNC || mode == MODE_A1) updateAsyncTimerSettings();
   }
 }
 
