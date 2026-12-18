@@ -176,10 +176,10 @@ void cSpinService() {
   if (rate == target && target > 0 && !cSpinEncChecked) {
     if (cSpinFullMs == 0) {
       cSpinFullMs = now;
-      cSpinEncAtFull = spindlePosGlobal;
+      cSpinEncAtFull = spindleCountAll;  // firmware 1.67: spindlePosGlobal wraps every turn (a false "other way")
     } else if (now - cSpinFullMs > 1000) {
       cSpinEncChecked = true;
-      long d = spindlePosGlobal - cSpinEncAtFull;
+      long d = spindleCountAll - cSpinEncAtFull;
       long expect = lround(fabsf(cSpinRpmNow()) / 60.0f * ENCODER_STEPS_FLOAT);  // counts in 1 s
       if (labs(d) < expect / 4) {
         snprintf(cSpinNote, sizeof(cSpinNote), "C spindle: the encoder hardly counts (%ld of about %ld)", labs(d), expect);

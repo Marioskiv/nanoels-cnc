@@ -395,7 +395,7 @@ def from_pass_checks():
 
 
 def spindle_dir_checks():
-    """Firmware 1.67: /status lathe.sg (the spindle's count) goes up with the spindle forward and down backwards - the
+    """Firmware 1.67: /status lathe.sg (the spindle's count, never wrapped: ~600 counts in 0.5 s at 120 rpm) goes up with the spindle forward and down backwards - the
     app tells from it that the spindle turns the wrong way. With the spindle backwards turning waits: Z does not cut."""
     T.ctl("/spindle", rpm=120)
     time.sleep(0.3)
@@ -408,7 +408,7 @@ def spindle_dir_checks():
     time.sleep(0.5)
     g4 = T.status()["lathe"].get("sg")
     T.ctl("/spindle", rpm=0)
-    check(None not in (g1, g2, g3, g4) and g2 > g1 and g4 < g3, "/status lathe.sg: forward %s -> %s, backwards %s -> %s" % (g1, g2, g3, g4))
+    check(None not in (g1, g2, g3, g4) and g2 - g1 > 300 and g3 - g4 > 300, "/status lathe.sg: forward %s -> %s, backwards %s -> %s" % (g1, g2, g3, g4))
     spm = T.SPM["Z"]
     setup(mode=4, pitch=0.2, passes=1, starts=1, zl=0, zr=-4, xl=0, xr=-0.5)
     T.ctl("/spindle", rpm=-120)

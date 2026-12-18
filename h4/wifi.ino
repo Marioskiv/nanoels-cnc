@@ -347,7 +347,7 @@ String statusJson() {
   json += ",\"lathe\":{\"pitch\":" + String(dupr / 10000.0, 4) + ",\"measure\":" + String(measure) +
       ",\"starts\":" + String(starts) + ",\"flank\":" + String(threadFlank ? 1 : 0) + ",\"fa\":" + String(threadFlankDeg, 1) + ",\"tt\":" + String(threadTaper, 5) + ",\"td\":" + String(threadTaperDir) +
       ",\"fp\":" + String(latheFeedPct) + ",\"from\":" + String(latheStartPass) + ",\"cat\":" + String(threadCatchSet && threadCatchDupr == dupr && threadCatchStarts == starts ? threadCatchOffset : -1L) +
-      ",\"sg\":" + String(spindlePosGlobal) + ",\"passes\":" + String(turnPasses) + ",\"cone\":" + String(coneRatio, 5) +
+      ",\"sg\":" + String(spindleCountAll) + ",\"passes\":" + String(turnPasses) + ",\"cone\":" + String(coneRatio, 5) +
       ",\"aux\":" + String(auxForward ? 1 : 0) + ",\"setup\":" + String(setupIndex) + ",\"op\":" + String(opIndex) +
       ",\"ang\":" + String(spindleModulo(spindlePos) * 360 / ENCODER_STEPS_FLOAT, 1) +
       ",\"zl\":" + stopJson(&z, z.leftStop, z.leftStop != LONG_MAX) + ",\"zr\":" + stopJson(&z, z.rightStop, z.rightStop != LONG_MIN) +

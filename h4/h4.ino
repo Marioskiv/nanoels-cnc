@@ -582,6 +582,9 @@ int spindleCount = 0; // Last processed spindle encoder pulse counter value.
 int spindlePosSync = 0; // Non-zero if gearbox is on and a soft limit was removed while axis was on it
 int savedSpindlePosSync = 0; // spindlePosSync saved in Preferences
 long spindlePosGlobal = 0; // global spindle position that is unaffected by e.g. zeroing
+// Firmware 1.67: every encoder count, never wrapped (spindlePosGlobal is kept within one turn): for the direction checks
+// of C as the spindle (cspin.ino) and the app's "the spindle turns backwards" (/status lathe.sg)
+volatile long spindleCountAll = 0;
 long savedSpindlePosGlobal = 0; // spindlePosGlobal saved in Preferences
 // The app's chuck angle (the spindle encoder, 0 ... 360 deg) is shown from this zero: set with its 0 button. For the
 // display only: the lathe modes do not use it (they sync to spindlePos / spindlePosGlobal as before).
@@ -5207,6 +5210,7 @@ void processSpindleCounter() {
   }
 
   spindlePos += delta;
+  spindleCountAll += delta;
   spindlePosGlobal += delta;
   if (spindlePosGlobal > ENCODER_STEPS_INT) {
     spindlePosGlobal -= ENCODER_STEPS_INT;
