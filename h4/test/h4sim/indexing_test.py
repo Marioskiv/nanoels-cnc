@@ -102,9 +102,11 @@ def run_program(name, text, m0):
     time.sleep(0.5)
     while time.time() < end:
         s = T.status()
-        if s["state"] == "Hold" and m0 and not held:
+        if s["state"] == "Paused" and m0 and not held:  # M0 / M1 / M6 wait (wifi.ino)
             a = T.sim()["motors"]
-            time.sleep(0.8)
+            time.sleep(0.4)
+            T.status()  # as the app: the link watch stays fed
+            time.sleep(0.4)
             b = T.sim()["motors"]
             check(a == b, "%s: at the M0 (turn the router on) nothing moves: %s / %s" % (name, a, b))
             held = True
@@ -161,10 +163,10 @@ def analyse(name, info, rows, m0, s0, s1, k, bl):
     check(len(angles) == len(want) and all(abs(a - b) <= 0.1 + tolc for a, b in zip(angles, want)),
           "%s: cuts at C %s, asked %s" % (name, angles, want))
     if op == "slot":
-        # strokes: Z goes past half the stroke towards the chuck with the tool in the material
+        # strokes: Z goes past half the stroke towards the chuck and back (one there and back = one stroke)
         strokes, out = 0, True
         for p in pts:
-            if out and iz(p) > float(v["len"]) / 2 and plunge(p) > tolx:
+            if out and iz(p) > float(v["len"]) / 2:
                 strokes, out = strokes + 1, False
             elif iz(p) < float(v["len"]) / 4:
                 out = True
@@ -207,9 +209,12 @@ def main():
 def run_checks(ixdir, samples):
     cfg = config()
     T.ctl("/spindle", rpm=0)
-    if not (int(cfg["aAct"]) and int(cfg["aRot"])):
-        set_config(aAct=1, aRot=1)
+    # C on; no backlash here, so that the motors are the tool's positions (run_tests.sh runs these programs with
+    # backlash in cnc_sim)
+    if not (int(cfg["aAct"]) and int(cfg["aRot"])) or int(cfg["xBl"]) or int(cfg["zBl"]):
+        set_config(aAct=1, aRot=1, xBl=0, zBl=0)
         cfg = config()
+    T.BACKLASH = {"X": 0, "Z": 0}
     check(T.status().get("cActive") == 1, "C (A1, rotary) on")
     pre = "rev_" if int(cfg["xGcRev"]) else ""
     to_gcode()
@@ -220,10 +225,11 @@ def run_checks(ixdir, samples):
         m_a = T.sim()["motors"]
         T.upload("ix_wait.ngc", open(os.path.join(ixdir, pre + "slot_out.ngc")).read())
         T.post("/cmd", **{"do": "start", "name": "ix_wait.ngc"})
-        time.sleep(2.0)
-        s = T.status()
+        for _ in range(8):  # as the app: /status every 0.25 s (the link watch stays fed)
+            time.sleep(0.25)
+            s = T.status()
         m_b = T.sim()["motors"]
-        check(m_a == m_b and s["state"] == "Hold", "pause on spindle stop on: the program waits (%s, '%s'), the motors stand: %s / %s"
+        check(m_a == m_b and s["state"] == "Hold" and "connection" not in s.get("text", ""), "pause on spindle stop on: the program waits (%s, '%s'), the motors stand: %s / %s"
               % (s["state"], s.get("text", ""), m_a, m_b))
         T.post("/cmd", **{"do": "stop"})
         T.wait_idle(10)
