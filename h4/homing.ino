@@ -89,8 +89,23 @@ int cncClampJog(Axis* a, long posCopy, int delta) {
 
 const char AXES_OFF_TEXT[] = "Axes are off: Axes ON in the app (beside STOP) or key A on the H4";
 
-// Why a G-code program may not start now, or NULL.
-const char* cncStartRefusal() {
+// An Indexing program of the app (its tab Indexing, 1.98): it starts with "(NanoEls H4 Indexing" and moves only
+// relative to where the tool stands (G91), like the lathe work: it needs no Home All (Marios 2026-12-19). Not when
+// it holds a machine position (G53, G28, G30): those mean something only after Home All. Soft limits still hold
+// once homed (softLimitSteps).
+bool cncProgramIsIndexing(const char* p, int n) {
+  if (p == NULL || strncmp(p, "(NanoEls H4 Indexing", 20) != 0) return false;
+  for (int i = 0; i < n && p[i]; i++) {
+    char c = p[i] & ~0x20;  // upper case
+    if (c == 'G' && p[i + 1] == '5' && p[i + 2] == '3') return false;
+    if (c == 'G' && p[i + 1] == '2' && p[i + 2] == '8') return false;
+    if (c == 'G' && p[i + 1] == '3' && p[i + 2] == '0') return false;
+  }
+  return true;
+}
+
+// Why a G-code program may not start now, or NULL. program: the program to start (NULL: a stream, Grbl or MDI).
+const char* cncStartRefusalFor(const char* program, int size) {
   if (machineConfigProblem[0]) return machineConfigProblem;  // config.ino: the machine settings were not loaded
   if (ALARM_USE && inAlarm) return "Driver alarm or E-stop";
   if (HOME_X_USE && HOME_X_IS_LIMIT && inHomeX) return "X on its switch";
@@ -99,9 +114,11 @@ const char* cncStartRefusal() {
   if (!axesAllOn()) return AXES_OFF_TEXT;
   const char* restart = safetyStartRefusal(); // restarted while moving (safety.ino)
   if (restart != NULL) return restart;
-  if (HOME_REQUIRED && !cncHomeOverride && ((HOME_X_USE && !x.homed) || (HOME_Z_USE && !z.homed))) return "Home All first";
+  if (HOME_REQUIRED && !cncHomeOverride && ((HOME_X_USE && !x.homed) || (HOME_Z_USE && !z.homed)) && !cncProgramIsIndexing(program, size))
+    return "Home All first";
   return NULL;
 }
+const char* cncStartRefusal() { return cncStartRefusalFor(gcodeProgramData, gcodeProgramSize); }
 
 // An axis still moved by moveAxis() (jog with the keys or a handwheel, a step move, braking after the key was let go):
 // a program started now would be planned from a position the axis then leaves, and the end of that jog switches the

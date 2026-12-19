@@ -180,6 +180,11 @@ canvas{background:#000;border-radius:8px;display:block;margin:auto;max-width:100
 .ltax .v small,.ltsp .v small{font:500 12px system-ui;color:var(--dim);margin-left:5px}
 .ltsp{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:6px;background:var(--tile);border:1px solid var(--tileb);border-radius:12px;padding:5px 10px}
 .ltcss{display:flex;align-items:center;gap:6px;flex:0 0 auto}.ltcss .seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}.ltcss .seg button{min-width:0;border:0;border-radius:0;background:var(--tile);color:var(--fg);padding:6px 10px}.ltcss .seg button.on{background:var(--or);color:#111}.ltcss b{white-space:nowrap}.ltcs{grid-column:1/-1}.ltcsc{display:flex;flex-wrap:nowrap;align-items:center;gap:5px;flex:1 1 auto;min-width:0}.ltcsc .v{min-width:38px!important;font-size:16px!important}.ltcsc button{min-width:34px!important}.ltcsc .go{margin-left:auto}.ltcsc[hidden]{display:none}
+ul.before{margin:0;padding:0;list-style:none;line-height:1.45}ul.before li{margin:6px 0}ul.before .bok{color:var(--ok,#2e7d32)}ul.before .bno{color:var(--bad);font-weight:600}
+.cfgq{min-width:0;width:22px;height:22px;padding:0;margin-right:6px;border-radius:50%;font-size:13px;font-weight:700;line-height:20px}
+#cfg .cfgi.adv.off{display:none}#cfg .ch{display:none}#cfg .ch.open{display:block}#cfg .ch{margin:-2px 0 8px;padding:6px 8px;border-left:3px solid var(--or);background:var(--tile)}#cfg .fr.notdef label::after{content:' ●';color:var(--or)}
+.cfgadv{display:flex;align-items:center;gap:6px;margin:4px 0}.cfgkey{margin-bottom:6px}
+.ltcs.off{opacity:.6}.ltcs.off #ltCsC{text-decoration:line-through}
 .ltcs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:var(--tile);border:1px solid var(--tileb);border-radius:12px;padding:5px 8px}.ltcs b{font-size:12px;color:var(--dim)}.ltcs button{min-width:40px;padding:6px 8px;font-weight:700}.ltcs .v{font:600 18px ui-monospace,monospace;min-width:58px;text-align:center}.ltcs .go{background:#2e9e5b;color:#fff;border:0;border-radius:8px;min-width:96px}.ltcs .go.on{background:#d64040}.ltcs small{flex-basis:100%;color:var(--or);font-size:11px}
 .ltsp b{font-size:12px;color:var(--dim);font-weight:600}button.ltsp{font:inherit;color:inherit;cursor:pointer;text-align:left}button.ltchz{display:block;text-align:center;font-weight:700;color:var(--or);border:2px solid var(--or)}.ltsp .v{font:600 clamp(18px,2.4vw,24px) ui-monospace,monospace;text-align:right;white-space:nowrap}
 .ltpanel h3{margin:0;font-size:16px}
@@ -289,7 +294,7 @@ button.ddb.on{border-color:var(--or)}button.ddb.on>i{transform:rotate(180deg)}bu
 <div class="wcenter"><b id="wAxis">X</b><span id="wStep"></span></div></div><button class="round" id="jp">+</button></div></div></div>
 <div class="act"><button class="go" onclick="startSel()">START</button><button class="hold" id="cHold" onclick="cmd(st.state=='Hold'?'resume':'pause')">HOLD</button>
 <button onclick="ovrSheet()">F <b id="foTxt">100%</b></button><button onclick="ovrSheet()">R <b id="roTxt">100%</b></button>
-<button onclick="homeAll()">Home</button><button onclick="macroSheet()">Macros</button><button onclick="mdiSheet()" style="grid-column:span 2">MDI</button>
+<button onclick="homeAll()">Home</button><button onclick="macroSheet()">Macros</button><button onclick="mdiSheet()">MDI</button><button onclick="beforeSheet('gcode')">Before you start</button>
 <button onclick="tab('program');sub('program','files')">Files</button><button onclick="tab('program');sub('program','path')">Path</button><button onclick="tab('program');sub('program','run')" style="grid-column:span 2">Program</button></div>
 <div class="card cprog"><h2>Program</h2><div><b id="cpName">no program</b></div><div class="bar"><div id="cpBar"></div></div>
 <div class="small"><span id="cpPct">0 %</span> &middot; <code id="cpLine"></code></div><h2>Messages</h2><div class="pg" id="cpLog"></div></div>
@@ -297,7 +302,7 @@ button.ddb.on{border-color:var(--or)}button.ddb.on>i{transform:rotate(180deg)}bu
 
 <section class="scr lt" data-tab="lathe" hidden>
 <div class="ltops" id="ltOps"></div>
-<div class="ltmain"><div class="ltview"><div class="ltvbtns"><button type="button" id="ltVAll"></button><button type="button" id="ltVClose"></button></div><button type="button" class="ltsimb" id="ltSim"></button><svg id="ltSvg" viewBox="0 0 600 300" preserveAspectRatio="xMidYMid meet"></svg><div class="ltleg" id="ltLeg"></div></div>
+<div class="ltmain"><div class="ltview"><div class="ltvbtns"><button type="button" id="ltVAll"></button><button type="button" id="ltVClose"></button><button type="button" onclick="beforeSheet('lathe')">Before you start</button></div><button type="button" class="ltsimb" id="ltSim"></button><svg id="ltSvg" viewBox="0 0 600 300" preserveAspectRatio="xMidYMid meet"></svg><div class="ltleg" id="ltLeg"></div></div>
 <div class="ltside"><div class="ltdro"><div class="ltdroh" id="ltDroH"></div>
 <div class="ltax" id="ltZb"><span class="l">Z</span><span class="v"><span id="ltZv">-</span><small id="ltZu"></small></span></div>
 <div class="ltax" id="ltXb"><span class="l">X</span><span class="v"><span id="ltXv">-</span><small id="ltXu"></small></span></div>
@@ -311,7 +316,7 @@ button.ddb.on{border-color:var(--or)}button.ddb.on>i{transform:rotate(180deg)}bu
 <div class="ltfeed" id="ltFeed" hidden><button type="button" data-f="-1">&minus;</button><span><small id="ltFeedL"></small><b id="ltFeedV">100%</b></span><button type="button" data-f="1">+</button></div></div>
 </section>
 <section class="scr ix" data-tab="index" hidden>
-<div class="ixmain"><div class="ltview ixview"><button type="button" class="ltjogt ixjogt" id="ixJogT"></button><svg id="ixSvg" viewBox="0 0 600 340" preserveAspectRatio="xMidYMid meet"></svg><div class="ltjog ixjog" id="ixJog" hidden></div></div>
+<div class="ixmain"><div class="ltview ixview"><div class="ltvbtns"><button type="button" onclick="beforeSheet('index')">Before you start</button></div><button type="button" class="ltjogt ixjogt" id="ixJogT"></button><svg id="ixSvg" viewBox="0 0 600 340" preserveAspectRatio="xMidYMid meet"></svg><div class="ltjog ixjog" id="ixJog" hidden></div></div>
 <div class="card ltpanel ixpanel" id="ixForm"></div></div>
 <div class="ixbot"><button type="button" class="ixshow" id="ixShowB"></button><div class="ixmsg" id="ixMsg"></div><button type="button" class="ltstart" id="ixStart"><span id="ixStartT"></span></button></div>
 </section>
@@ -652,10 +657,13 @@ function cfgErrShow(){const e=$('cfgErr'),t=st.cfgErr||'';e.hidden=!t;if(t)e.tex
 // the screen is the H4's mode. Opening CNC (Control, G-code) puts the H4 in GCODE mode; opening Lathe puts it in a
 // lathe mode (the H4 refuses while something runs, and says why). A mode changed on the H4's keys brings the app to
 // its screen. Machine, Machine parameters and Settings belong to both.
-const CNC_TABS=['control','program','index'];  // app 1.97: Indexing runs G-code programs
+const CNC_TABS=['control','program'];
+// app 1.98: Indexing opens in a lathe mode (its jog to the start needs no Home All, as on the Lathe screen; in GCODE
+// mode a jog is a G-code move and waits for Home All); START puts the H4 in GCODE mode for its program (firmware
+// 1.68 starts an Indexing program without Home All). Neither mode sends the app away from it.
 let modeSeen=null,modeWant=null,modeAsked=0;
 async function modeFollowScreen(t){if(DEMO||st.gcodeMode===undefined)return;
- const wantG=CNC_TABS.includes(t)?1:t=='lathe'?0:null;if(wantG===null||wantG===st.gcodeMode)return;
+ const wantG=CNC_TABS.includes(t)?1:t=='lathe'||t=='index'?0:null;if(wantG===null||wantG===st.gcodeMode)return;
  modeWant=wantG;modeAsked=Date.now();
  try{await post(wantG?'/cmd?do=gcode':'/lathe?mode=0')}catch(e){msg(e.message);modeWant=null;tab(st.gcodeMode?'control':'lathe')}}  // refused: back to the H4's screen
 function screenFollowMode(){if(st.gcodeMode===undefined)return;const g=st.gcodeMode;
@@ -843,10 +851,81 @@ function cfgField(it){const id='c_'+it.k,u=unitText(it);let inp;
  if(it.t=='b')inp=`<input type="checkbox" id="${id}" ${it.v?'checked':''}>`;
  else if(it.t=='a')inp=`<select id="${id}"><option ${it.v=='Z'?'selected':''}>Z</option><option ${it.v=='X'?'selected':''}>X</option></select>`;
  else inp=`<input type="number" step="any" id="${id}" value="${toShow(it,it.v)}">`;
- let h=`<div class="fr${it.t=='b'?' chk':''}"><label for="${id}">${cfgText(it)}${u?' ('+u+')':''}</label>${inp}</div>`;
+ const adv=CFG_ADV.test(it.k)?' adv':'',hb=cfgHelp(it.k)?`<button type="button" class="cfgq" onclick="cfgHelpTog('${it.k}')">?</button>`:'';
+  // one block per setting (the pager shows and hides the blocks of a page): the row and its explanation
+ let h=`<div class="cfgi${adv}"><div class="fr${it.t=='b'?' chk':''}"><label for="${id}">${hb}${cfgText(it)}${u?' ('+u+')':''}</label>${inp}</div><div class="small ch" id="ch_${it.k}"></div>`;
  // X: how to put the router on the chuck centre with HOME_OFFSET (the owner does it by hand, 2026-11-22)
  if(it.k=='hxOff')h+=`<div class="small" id="hxHelp"></div>`;
- return h}
+ return h+'</div>'}
+// app 1.98: what each machine setting does, when to change it and what goes wrong (Marios 2026-12-19: "anyone must
+// understand what each setting does"). [English, Greek]. ADV: shown only with "Advanced"; RISK: asks before a change.
+const CFGH={
+encPpr:['Pulses the spindle encoder gives per turn (its data sheet: 600 for the usual one). Wrong: threads come out with the wrong pitch and the rpm is wrong.','Παλμοί του encoder της ατράκτου ανά στροφή (από το φύλλο του: 600 στον συνηθισμένο). Λάθος: τα σπειρώματα βγαίνουν με λάθος βήμα και οι στροφές δείχνουν λάθος.'],
+encBl:['Encoder counts ignored when the spindle changes direction, so that a little play does not move the tool. Leave it unless the tool twitches when the chuck is rocked by hand.','Παλμοί του encoder που αγνοούνται όταν η άτρακτος αλλάζει φορά, ώστε λίγος τζόγος να μην κουνά το κοπτικό. Άφησέ το, εκτός αν το κοπτικό τινάζεται όταν κουνάς το τσοκ με το χέρι.'],
+encRev:['Tick it if the rpm shows negative when the spindle turns forward (instead of swapping the encoder wires A and B).','Τσέκαρέ το αν οι στροφές δείχνουν αρνητικές όταν η άτρακτος γυρίζει εμπρός (αντί να αλλάξεις τα καλώδια A και B του encoder).'],
+Steps:['Motor steps for one screw turn (one chuck turn on C): the driver micro-steps × 200. Easiest to set with the calculator above. Wrong: every size comes out wrong by the same ratio.','Βήματα του μοτέρ για μία στροφή της βίδας (μία στροφή τσοκ στον C): micro-steps του driver × 200. Πιο εύκολα με τον υπολογισμό από πάνω. Λάθος: όλες οι διαστάσεις βγαίνουν λάθος με τον ίδιο λόγο.'],
+Screw:['How far the axis moves for one screw turn (the screw pitch, with any belt ratio); degrees for C. Check: jog 100 mm and measure.','Πόσο κινείται ο άξονας με μία στροφή της βίδας (το βήμα της βίδας, μαζί με λόγο ιμάντα)· μοίρες για τον C. Έλεγχος: jog 100 mm και μέτρησε.'],
+Start:['Speed the motor can start at without a ramp. Too high: the motor stalls or loses steps at the start of a move.','Ταχύτητα με την οποία το μοτέρ ξεκινά χωρίς ράμπα. Πολύ υψηλή: το μοτέρ κολλάει ή χάνει βήματα στην αρχή της κίνησης.'],
+Speed:['Fastest speed for jogs and G0. Too high: lost steps and a wrong position afterwards.','Η μεγαλύτερη ταχύτητα για jog και G0. Πολύ υψηλή: χαμένα βήματα και λάθος θέση μετά.'],
+Acc:['How quickly the axis speeds up and slows down. Too high: lost steps at starts and stops; too low: slow corners.','Πόσο γρήγορα επιταχύνει και φρενάρει ο άξονας. Πολύ υψηλή: χαμένα βήματα στα ξεκινήματα και στα σταματήματα· πολύ χαμηλή: αργές γωνίες.'],
+Inv:['Turns the motor the other way. Change it only if the axis moves opposite to the button you press; afterwards check every direction before cutting.','Γυρίζει το μοτέρ ανάποδα. Άλλαξέ το μόνο αν ο άξονας πηγαίνει αντίθετα από το κουμπί που πατάς· μετά έλεγξε κάθε φορά πριν κόψεις.'],
+Rest:['Switches the driver off when the axis stands, so the motor stays cool. The axis can then be turned by hand and may lose its position: leave it off for a CNC.','Σβήνει τον driver όταν ο άξονας στέκεται, για να μη ζεσταίνεται το μοτέρ. Τότε ο άξονας γυρίζει με το χέρι και μπορεί να χάσει τη θέση του: σε CNC άφησέ το κλειστό.'],
+Travel:['The longest move one jog can make. A safety limit for manual moves, not a soft limit.','Η μεγαλύτερη κίνηση που κάνει ένα jog. Όριο ασφαλείας για τις χειροκίνητες κινήσεις, όχι όριο λογισμικού.'],
+Bl:['Screw play taken up when the axis changes direction. Measure it with a dial indicator; 0 if the screw has none (ball screw).','Τζόγος της βίδας που μαζεύεται όταν ο άξονας αλλάζει φορά. Μέτρησέ το με ωρολογιακό· 0 αν η βίδα δεν έχει (ball screw).'],
+GcRev:['G-code (LinuxCNC / ISO) counts this axis the other way than the lathe screens. Set once for the machine; changing it mirrors every program.','Το G-code (LinuxCNC / ISO) μετρά αυτόν τον άξονα ανάποδα από τις οθόνες τόρνου. Ρυθμίζεται μία φορά· αν το αλλάξεις, κάθε πρόγραμμα βγαίνει καθρέφτης.'],
+aAct:['A stepper is connected to the C terminal (A1). Off: no C on any screen, and the lathe screen\'s Stepper C is greyed.','Βηματικό είναι συνδεδεμένο στον ακροδέκτη C (A1). Όχι: κανένας C σε καμία οθόνη, και το Βηματικό C στον Τόρνο είναι γκρίζο.'],
+aRot:['C turns the chuck, counted in degrees. On for this lathe.','Ο C γυρίζει το τσοκ, μετρά σε μοίρες. Ναι σε αυτόν τον τόρνο.'],
+cSpMax:['Highest chuck rpm when C turns the chuck as a spindle (lathe screen, Stepper C). Above it the stepper loses steps.','Οι μέγιστες στροφές τσοκ όταν ο C γυρίζει το τσοκ σαν άτρακτος (Τόρνος, Βηματικό C). Πάνω από αυτές το βηματικό χάνει βήματα.'],
+cSpRev:['Tick it if Stepper C turns the chuck backward when forward is chosen.','Τσέκαρέ το αν το Βηματικό C γυρίζει το τσοκ ανάποδα όταν διαλέγεις εμπρός.'],
+p1Use:['A handwheel (MPG) is wired to terminal A1. Not together with a C stepper on A1.','Χειροτροχός (MPG) συνδεδεμένος στον ακροδέκτη A1. Όχι μαζί με βηματικό C στο A1.'],
+p1Axis:['Which axis handwheel A1 moves.','Ποιον άξονα κινεί ο χειροτροχός A1.'],p1Inv:['Tick it if handwheel A1 moves the axis the wrong way.','Τσέκαρέ το αν ο χειροτροχός A1 κινεί τον άξονα ανάποδα.'],
+p2Use:['A handwheel (MPG) is wired to terminal A2.','Χειροτροχός (MPG) συνδεδεμένος στον ακροδέκτη A2.'],p2Axis:['Which axis handwheel A2 moves.','Ποιον άξονα κινεί ο χειροτροχός A2.'],p2Inv:['Tick it if handwheel A2 moves the axis the wrong way.','Τσέκαρέ το αν ο χειροτροχός A2 κινεί τον άξονα ανάποδα.'],
+pPpr:['Pulses of the handwheels per turn (100 on most).','Παλμοί των χειροτροχών ανά στροφή (100 στους περισσότερους).'],
+stepMs:['How long one step of the H4\'s arrow keys takes.','Πόσο διαρκεί ένα βήμα με τα βελάκια του H4.'],stepGap:['Pause between repeated steps while an arrow key is held.','Παύση ανάμεσα στα βήματα όταν κρατάς πατημένο ένα βελάκι.'],
+gcPause:['G-code waits while the spindle encoder says the spindle stands. Right for turning with G-code; OFF for polar, wrap and Indexing, where C turns the chuck and the spindle motor stands.','Το G-code περιμένει όσο ο encoder λέει ότι η άτρακτος στέκεται. Σωστό για τόρνευση με G-code· ΚΛΕΙΣΤΟ για πολικό, wrap και Διαιρέσεις, όπου το τσοκ το γυρίζει ο C και το μοτέρ της ατράκτου στέκεται.'],
+gcM3Pause:['At M3 / M4 the program waits for you to switch the spindle or router on by hand (the H4 cannot switch it), then Resume.','Στο M3 / M4 το πρόγραμμα περιμένει να ανάψεις με το χέρι την άτρακτο ή τον router (το H4 δεν τα ανάβει), μετά Συνέχεια.'],
+cncLink:['If the app\'s connection is lost this long, the program pauses, so it never runs unwatched. 0: never.','Αν χαθεί η σύνδεση του app για τόσο χρόνο, το πρόγραμμα κάνει παύση, για να μη δουλεύει χωρίς επίβλεψη. 0: ποτέ.'],
+cncResumeF:['“Start from a line”: the feed of the move down to where that line starts.','«Ξεκίνα από γραμμή»: η πρόωση της κάθοδου μέχρι την αρχή εκείνης της γραμμής.'],
+gcRpm:['Below this rpm the spindle counts as stopped (for “Pause the program when the spindle stops”).','Κάτω από αυτές τις στροφές η άτρακτος λογίζεται σταματημένη (για την «Παύση όταν σταματά η άτρακτος»).'],
+cncJd:['How far a corner may be rounded so that the move keeps its speed (as Grbl). Smaller: sharper corners, slower.','Πόσο μπορεί να στρογγυλέψει μια γωνία ώστε η κίνηση να κρατά ταχύτητα (όπως στο Grbl). Μικρότερο: πιο κοφτές γωνίες, πιο αργά.'],
+cncPulse:['Length of a step pulse for the drivers (their data sheet). Too short: the driver misses steps.','Διάρκεια του παλμού βήματος για τους drivers (από το φύλλο τους). Πολύ μικρός: ο driver χάνει βήματα.'],
+cncDir:['Time between a direction change and the next step (driver data sheet).','Χρόνος ανάμεσα σε αλλαγή φοράς και στο επόμενο βήμα (φύλλο του driver).'],
+cncHold:['Time the direction stays after a step (driver data sheet).','Χρόνος που μένει η φορά μετά από βήμα (φύλλο του driver).'],
+cncIram:['Keeps the motors stepping smoothly while files are written. Leave it on.','Κρατά τα μοτέρ ομαλά ενώ γράφονται αρχεία. Άφησέ το ανοιχτό.'],
+cncStops:['G-code moves beyond the stops set on the H4 are refused before they start.','Κινήσεις G-code πέρα από τα stops του H4 απορρίπτονται πριν ξεκινήσουν.'],
+cncArc:['Arcs (G2 / G3) are cut in straight pieces at most this far from the true arc.','Τα τόξα (G2 / G3) κόβονται σε ευθύγραμμα κομμάτια το πολύ τόσο μακριά από το αληθινό τόξο.'],
+cncM1:['M1 in a program pauses it (optional stop). Off: M1 is skipped.','Το M1 σε πρόγραμμα κάνει παύση (προαιρετική στάση). Όχι: το M1 παραλείπεται.'],
+grblUsb:['The USB port speaks Grbl, for UGS, gSender or CNCjs. Off: the H4\'s own protocol (lathecode). WiFi port 23 always speaks Grbl.','Η θύρα USB μιλά Grbl, για UGS, gSender ή CNCjs. Όχι: το πρωτόκολλο του H4 (lathecode). Η θύρα WiFi 23 μιλά πάντα Grbl.'],
+hUse:['A home switch is wired for this axis. Home All uses it.','Υπάρχει διακόπτης home για αυτόν τον άξονα. Το Home All τον χρησιμοποιεί.'],
+hNc:['The switch is closed at rest (NC, safer: a broken wire stops the machine). Off: open at rest (NO).','Ο διακόπτης είναι κλειστός σε ηρεμία (NC, πιο ασφαλές: κομμένο καλώδιο σταματά τη μηχανή). Όχι: ανοιχτός σε ηρεμία (NO).'],
+hSearch:['Speed while Home All looks for the switch; the sign is the direction towards it.','Ταχύτητα με την οποία το Home All ψάχνει τον διακόπτη· το πρόσημο είναι η φορά προς αυτόν.'],
+hLatch:['Slow speed leaving the switch, where the exact position is taken (opposite sign).','Αργή ταχύτητα φεύγοντας από τον διακόπτη, όπου παίρνεται η ακριβής θέση (αντίθετο πρόσημο).'],
+hFinal:['Speed to the home position after the switch. 0: the maximum speed.','Ταχύτητα προς τη θέση home μετά τον διακόπτη. 0: η μέγιστη.'],
+hxOff:['Machine coordinate of the X switch. It sets where X0 is: on this H4, X0 = the chuck centre (see below). Change it only to re-centre the router.','Συντεταγμένη μηχανής του διακόπτη X. Ορίζει πού είναι το X0: σε αυτό το H4 X0 = το κέντρο του τσοκ (δες παρακάτω). Άλλαξέ το μόνο για να ξανακεντράρεις το router.'],
+hzOff:['Machine coordinate of the Z switch: where machine Z is counted from.','Συντεταγμένη μηχανής του διακόπτη Z: από πού μετρά ο Z μηχανής.'],
+hxHome:['Where X goes at the end of Home All, in machine coordinates. 0: X goes to X0, the chuck centre.','Πού πηγαίνει ο X στο τέλος του Home All, σε συντεταγμένες μηχανής. 0: ο X πηγαίνει στο X0, το κέντρο του τσοκ.'],
+hzHome:['Where Z goes at the end of Home All (the park used by G53 G0 Z0 before a tool change).','Πού πηγαίνει ο Z στο τέλος του Home All (η στάθμευση που χρησιμοποιεί το G53 G0 Z0 πριν από αλλαγή κοπτικού).'],
+hLim:['The home switch also works as a limit switch: touched during work, it stops everything.','Ο διακόπτης home λειτουργεί και ως τερματικός: αν πατηθεί στη δουλειά, σταματά τα πάντα.'],
+lUse:['After Home All, moves beyond MIN / MAX are refused. Without Home All there are no soft limits.','Μετά το Home All, κινήσεις πέρα από MIN / MAX απορρίπτονται. Χωρίς Home All δεν υπάρχουν όρια λογισμικού.'],
+lMin:['Lowest machine position the axis may reach (soft limit).','Η χαμηλότερη θέση μηχανής που μπορεί να φτάσει ο άξονας (όριο λογισμικού).'],
+lMax:['Highest machine position the axis may reach (soft limit).','Η υψηλότερη θέση μηχανής που μπορεί να φτάσει ο άξονας (όριο λογισμικού).'],
+hZFirst:['Home All moves Z away first, then X, so the tool leaves the part before X moves.','Το Home All απομακρύνει πρώτα τον Z, μετά τον X, ώστε το κοπτικό να φύγει από το κομμάτι πριν κινηθεί ο X.'],
+hUnhome:['After a limit switch stopped the machine, Home All is needed again before G-code.','Αφού ένας τερματικός σταμάτησε τη μηχανή, χρειάζεται ξανά Home All πριν από G-code.'],
+hCheckTol:['Home check: how far the switch may be from where Home All found it before the H4 warns of lost steps.','Έλεγχος home: πόσο μακριά μπορεί να είναι ο διακόπτης από εκεί που τον βρήκε το Home All, πριν το H4 προειδοποιήσει για χαμένα βήματα.'],
+hReq:['G-code programs (CAM, polar, wrap) start only after Home All, so X0 is the chuck centre and the soft limits work. The lathe screens and Indexing never need it.','Τα προγράμματα G-code (CAM, πολικό, wrap) ξεκινούν μόνο μετά από Home All, ώστε το X0 να είναι το κέντρο του τσοκ και να ισχύουν τα όρια λογισμικού. Ο Τόρνος και οι Διαιρέσεις δεν το χρειάζονται ποτέ.'],
+alUse:['The drivers\' alarm or an E-stop is wired to A23: when it trips, everything stops.','Ο συναγερμός των drivers ή ένα E-stop είναι στο A23: όταν ενεργοποιηθεί, σταματούν τα πάντα.'],
+alLow:['The alarm connects A23 to GND. Off: the alarm opens it.','Ο συναγερμός γειώνει το A23. Όχι: ο συναγερμός το ανοίγει.']};
+const CFG_ADV=/^(encBl|encRev|[zxa](Start|Rest|GcRev)|aRot|cSpRev|pPpr|stepMs|stepGap|cncResumeF|gcRpm|cncJd|cncPulse|cncDir|cncHold|cncIram|cncArc|grblUsb|h[zx](Nc|Search|Latch|Final)|hCheckTol|alLow)$/;
+const CFG_RISK=/^([zxa](Steps|Screw|Inv|GcRev)|h[zx](Use|Off|Home|Lim)|l[zx](Use|Min|Max)|hReq|cncStops|alUse|alLow)$/;
+function cfgHelp(k){if(CFGH[k])return CFGH[k];const m=/^[zxa](Steps|Screw|Start|Speed|Acc|Inv|Rest|Travel|Bl|GcRev)$/.exec(k);if(m)return CFGH[m[1]];
+ const h=/^([hl])[zx](Use|Nc|Search|Latch|Final|Lim|Min|Max)$/.exec(k);if(h)return CFGH[h[1]+h[2]];return null}
+function cfgDef(it){if(it.d===undefined)return '';if(it.t=='b')return it.d?cnT('on','ναι'):cnT('off','όχι');if(it.t=='a')return it.d;return String(toShow(it,it.d))}
+function cfgIsDef(it,el){if(it.d===undefined||!el)return true;if(it.t=='b')return el.checked==!!it.d;if(it.t=='a')return el.value==it.d;return Math.abs(parseFloat(el.value)-parseFloat(toShow(it,it.d)))<1e-6}
+function cfgHelpTog(k){const e=$('ch_'+k);if(!e)return;if(e.classList.contains('open')){e.classList.remove('open');pagers();return}const it=cfg.items.find(i=>i.k==k),h=cfgHelp(k),el=$('c_'+k);
+ e.textContent=(h?cnT(h[0],h[1]):'')+(it&&it.d!==undefined?' '+cnT('Default: ','Προεπιλογή: ')+cfgDef(it)+(cfgIsDef(it,el)?'':' — '+cnT('this H4 has another value.','αυτό το H4 έχει άλλη τιμή.')):'');e.classList.add('open');pagers()}
+function cfgMark(it){const el=$('c_'+it.k),r=el&&el.closest('.fr');if(r)r.classList.toggle('notdef',!cfgIsDef(it,el))}
+function cfgAdvSet(on){try{localStorage.cfgAdv=on?1:''}catch(e){}document.querySelectorAll('#cfg .cfgi.adv').forEach(r=>r.classList.toggle('off',!on));document.querySelectorAll('.cfgadv input').forEach(c=>c.checked=on);pagers()}
+function cfgAdvOn(){try{return !!localStorage.cfgAdv}catch(e){return false}}
 // the centre of the chuck and HOME_OFFSET, with this machine's numbers (only text: the owner writes the value)
 function hxHelpShow(){const e=$('hxHelp');if(!e)return;const o=parseFloat(($('c_hxOff')||{}).value),mx=st.mx;
  let t=cnT('To centre the router on the chuck: Home All, move X until the router is exactly on the chuck centre, read "machine X" (Machine, Position). New HOME_OFFSET = this HOME_OFFSET minus that reading. Change MIN and MAX by the same amount, so the limits stay where they are. Save and restart, Home All: then X 0 is the chuck centre.',
@@ -857,7 +936,7 @@ function hxHelpShow(){const e=$('hxHelp');if(!e)return;const o=parseFloat(($('c_
 function renderCfg(){const ax={z:[],x:[],a:[]},groups={};cfgI18n(Object.values(CFGL));cfgI18n(CFGP);
  for(const it of cfg.items){const a=cfgAxisOf(it);if(a)ax[a].push(it);else(groups[it.g]=groups[it.g]||[]).push(it)}
  const HEAD=CFGP.slice(0,4);
- const page=(k,body)=>`<div class="spage" data-sp="${k}" hidden><div class="pg">${body}</div><div class="pgc"></div><div class="row"><button onclick="saveCfg()">Save and restart</button><button onclick="resetCfg()">Defaults</button></div></div>`;
+ const page=(k,body)=>`<div class="spage" data-sp="${k}" hidden><label class="cfgadv"><input type="checkbox" onchange="cfgAdvSet(this.checked)"> Advanced settings</label><div class="small cfgkey">? : what a setting does. ● : not the default value.</div><div class="pg">${body}</div><div class="pgc"></div><div class="row"><button onclick="saveCfg()">Save and restart</button><button onclick="resetCfg()">Defaults</button></div></div>`;
  let h='';cfgPages=[];
  for(const [a,name] of [['z',['Z axis','Άξονας Z']],['x',['X axis','Άξονας X']],['a',['C axis (chuck)','Άξονας C (τσοκ)']]]){if(!ax[a].length)continue;
   let b='';for(let part=0;part<4;part++){const its=ax[a].filter(it=>cfgPart(it)==part);if(!its.length&&part)continue;
@@ -865,7 +944,14 @@ function renderCfg(){const ax={z:[],x:[],a:[]},groups={};cfgI18n(Object.values(C
   cfgPages.push(['p'+a,name]);h+=page('p'+a,b)}
  Object.keys(groups).forEach((g,gi)=>{cfgPages.push(['g'+gi,[g,g]]);h+=page('g'+gi,groups[g].map(cfgField).join(''))});
  $('cfg').innerHTML=h;$('cfg').style.display='contents';
- $('cfg').querySelectorAll('input,select').forEach(el=>el.addEventListener('change',()=>el.classList.add('changed')));
+ $('cfg').querySelectorAll('input,select').forEach(el=>{const it=cfg.items.find(i=>'c_'+i.k==el.id);if(!it)return;cfgMark(it);
+  el.dataset.was=el.type=='checkbox'?(el.checked?'1':''):el.value;
+  el.addEventListener('change',()=>{
+   // settings that move where the machine thinks it is, or what protects it: asked first (app 1.98)
+   if(CFG_RISK.test(it.k)){const h=cfgHelp(it.k);if(!confirm(cnT('Careful: ','Προσοχή: ')+cfgText(it)+'\n\n'+(h?cnT(h[0],h[1]):'')+'\n\n'+cnT('Change it?','Να αλλάξει;'))){
+    if(el.type=='checkbox')el.checked=!!el.dataset.was;else el.value=el.dataset.was;return}}
+   el.dataset.was=el.type=='checkbox'?(el.checked?'1':''):el.value;el.classList.add('changed');cfgMark(it)})});
+ cfgAdvSet(cfgAdvOn());
  if($('c_hxOff'))$('c_hxOff').addEventListener('input',hxHelpShow);hxHelpShow();for(const p of 'zxa')drvNow(p);parList();setList()}
 async function loadCfg(){try{const r=await fetch('/config');cfg=await r.json();renderCfg()}catch(e){$('cfg').textContent='Could not load the settings.'}}
 async function saveCfg(){if(!cfg)return;const q=new URLSearchParams();
@@ -963,7 +1049,7 @@ function fwWaitShow(fromStatus){if(!fwWait)return;const w=Date.now()-fwWait.t,el
 // The page is written in English; in Greek every text on the screen is looked up here (whole texts, then the
 // patterns of texts with numbers in them). The Lathe screen has its own lists (LTT). A text from the H4 that is not
 // in the list stays as the H4 sent it.
-const I18N={
+const I18N={'Before you start':'Πριν ξεκινήσεις','Advanced settings':'Ρυθμίσεις για προχωρημένους','? : what a setting does. ● : not the default value.':'? : τι κάνει η ρύθμιση. ● : όχι η προεπιλεγμένη τιμή.',
 "As the H4 arrow keys (the H4's step)":'Όπως τα βέλη του H4 (το βήμα του H4)',
 '‹ CNC Control':'‹ Έλεγχος CNC',
 'GCODE counts X the other way than the lathe modes (LinuxCNC / ISO: X+ away from the centre)':'Το GCODE μετρά τον X αντίθετα από τον τόρνο (LinuxCNC / ISO: X+ μακριά από το κέντρο)',
@@ -1077,6 +1163,7 @@ const I18NW={yes:'ναι',no:'όχι',high:'υψηλό',LOW:'ΧΑΜΗΛΟ','(ok)
 // the check before the start: where the program will wait for the operator, and its first note (firmware 1.40)
 // the interpreter's most frequent notes (tool change, tool length, router on), also as the status while it waits
 const I18N_NOTES=[[/tool change: put in tool T(\d+), touch off Z, then ON \/ Resume/g,'αλλαγή κοπτικού: βάλε το T$1, κάνε άγγιγμα Z, μετά ON / Συνέχεια'],
+ [/tool change: put in tool T(\d+), touch off X \(the radius\) on a measured diameter, then ON \/ Resume/g,'αλλαγή κοπτικού: βάλε το T$1, κάνε άγγιγμα X (η ακτίνα) σε μετρημένη διάμετρο, μετά ON / Συνέχεια'],
  [/G43 H: tool lengths are not stored yet, touch off Z for every tool/g,'G43 H: τα μήκη κοπτικών δεν αποθηκεύονται ακόμα, κάνε άγγιγμα Z για κάθε κοπτικό'],
  [/M([34]) S([\d.]+): switch the spindle \/ router on by hand \((clockwise|counter-clockwise)\), then Resume/g,(m,a,b,c)=>'M'+a+' S'+b+': άναψε την άτρακτο / τον router με το χέρι ('+(c=='clockwise'?'δεξιόστροφα':'αριστερόστροφα')+'), μετά Συνέχεια']];
 function i18nNotes(t){for(const [re,to] of I18N_NOTES)t=t.replace(re,to);return t}
@@ -1233,6 +1320,35 @@ cnRead();setInterval(()=>{if(setOpen=='wifi')cnRead()},5000);
 // Pop-up: overrides, macros, MDI and the longer explanations (instead of making the screens longer).
 function sheet(title,html){$('shTitle').textContent=title;$('shBody').innerHTML=html;$('sheet').hidden=false}
 function sheetClose(){$('sheet').hidden=true;$('shBody').innerHTML=''}
+// app 1.98: "Before you start" for each way of working (Marios 2026-12-19): Lathe (semi-manual, zero on the part, no
+// Home All), Indexing (G-code made from a form, relative to the tool, no Home All since firmware 1.68) and G-code
+// (CAM, polar, wrap: Home All, X0 = the chuck centre). What must be true, with this H4's state now.
+async function beforeSheet(k){let c=null;try{c=await(await fetch('/config')).json()}catch(e){}
+ const v=n=>c&&c.items?(c.items.find(i=>i.k==n)||{}).v:undefined,t=cnT,H=st.homed||[0,0,0],homed=!!(H[0]&&H[1]);
+ const ok=(g,a,b)=>`<li class="${g?'bok':'bno'}">${g?'✓':'✗'} ${t(a,b)}</li>`,i=(a,b)=>`<li>• ${t(a,b)}</li>`;
+ const cOn=!!st.cActive,gp=v('gcPause'),req=v('hReq')!==0&&v('hReq')!==false,fw=parseFloat(st.fw)||0;
+ const home=homed?ok(1,'Home All: done since the H4 started.','Home All: έγινε από το άναμμα.'):'';
+ const cRow=cOn?ok(1,'C is connected.','Ο C είναι συνδεδεμένος.'):ok(0,'C is not connected: Machine parameters › C axis (chuck) › Connected.','Ο C δεν είναι συνδεδεμένος: Παράμετροι μηχανής › Άξονας C (τσοκ) › Συνδεδεμένος.');
+ const gpRow=gp===undefined?'':gp?ok(0,'“Pause the program when the spindle stops” is on: switch it off (Settings › GCODE mode), C turns the chuck.','Η «Παύση του προγράμματος όταν σταματά η άτρακτος» είναι ON: κλείσ\' την (Ρυθμίσεις › GCODE), το τσοκ το γυρίζει ο C.'):ok(1,'“Pause the program when the spindle stops” is off.','Η «Παύση όταν σταματά η άτρακτος» είναι OFF.');
+ let ti,b;
+ if(k=='lathe'){ti=t('Lathe — before you start','Τόρνος — πριν ξεκινήσεις');
+  b=i('Semi-manual work: no Home All is needed.','Ημι-χειροκίνητη δουλειά: δεν χρειάζεται Home All.')+
+   i('Zero on the part: touch the face for Z0, and X on a diameter you have measured. This lathe zero is its own: it does not change the G-code zero.','Μηδέν πάνω στο κομμάτι: άγγιξε το πρόσωπο για Z0 και τον X σε διάμετρο που μέτρησες. Το μηδέν του τόρνου είναι δικό του: δεν αλλάζει το μηδέν του G-code.')+
+   (homed?home+i('The soft limits protect the travel too.','Τα όρια λογισμικού προστατεύουν και τη διαδρομή.'):i('Without Home All since the H4 started there are no soft limits; the limit switches always stop.','Χωρίς Home All από το άναμμα δεν υπάρχουν όρια λογισμικού· οι τερματικοί σταματούν πάντα.'))+
+   (cOn?ok(1,'Chuck: Motor or Stepper C, on this screen (Stepper C: C turns the chuck as a spindle).','Τσοκ: Κινητήρας ή Βηματικό C, σε αυτή την οθόνη (Βηματικό C: ο C γυρίζει το τσοκ σαν άτρακτος).'):cRow)}
+ else if(k=='index'){ti=t('Indexing — before you start','Διαιρέσεις — πριν ξεκινήσεις');
+  b=(fw>=1.68?i('No Home All is needed: the program moves from where the tool stands.','Δεν χρειάζεται Home All: το πρόγραμμα κινείται από εκεί που στέκεται το κοπτικό.')+(homed?home+i('The soft limits protect the travel too.','Τα όρια λογισμικού προστατεύουν και τη διαδρομή.'):'')
+     :ok(homed,'This H4 firmware ('+st.fw+') still needs Home All for Indexing (1.68 does not).','Αυτό το firmware ('+st.fw+') θέλει ακόμα Home All για τις Διαιρέσεις (το 1.68 όχι).'))+
+   i('Jog the tool to where the form\'s “Start” says (Jog, on this screen).','Φέρε το κοπτικό με jog εκεί που λέει η «Αρχή» της φόρμας (Jog, σε αυτή την οθόνη).')+
+   cRow+gpRow+i('Router: the program waits at the start: switch the router on, then Resume.','Router: το πρόγραμμα περιμένει στην αρχή: άναψε τον router, μετά Συνέχεια.')}
+ else{ti=t('G-code — before you start','G-code — πριν ξεκινήσεις');
+  b=(req?ok(homed,homed?'Home All: done since the H4 started.':'Home All first: programs start only after it (Home).',homed?'Home All: έγινε από το άναμμα.':'Πρώτα Home All: τα προγράμματα ξεκινούν μόνο μετά από αυτό (Home).'):home)+
+   i('After Home All, X0 is the chuck centre: the router tip is on the chuck axis. On the face (polar) X needs no touch-off.','Μετά το Home All το X0 είναι το κέντρο του τσοκ: η μύτη του router είναι στον άξονα του τσοκ. Στο πρόσωπο (πολικό) ο X δεν θέλει άγγιγμα.')+
+   i('Z0: touch off on the stock top, with the value the program\'s first lines give.','Z0: άγγιγμα στο πάνω μέρος του υλικού, με την τιμή που γράφουν οι πρώτες γραμμές του προγράμματος.')+
+   i('Wrap (router radial): touch off X, the radius, on a measured diameter, with every tool (the H4 says so at each tool change).','Wrap (router ακτινικά): άγγιγμα X, η ακτίνα, σε μετρημένη διάμετρο, με κάθε κοπτικό (το H4 το λέει σε κάθε αλλαγή).')+
+   i('Tool change (M6): face: Z to its park first, then X to the centre; Wrap: X out to X max, Z stays (tailstock).','Αλλαγή κοπτικού (M6): πρόσωπο: πρώτα ο Z στη στάθμευση, μετά ο X στο κέντρο· Wrap: ο X έξω στο X max, ο Z μένει (κουκουβάγια).')+
+   cRow+gpRow}
+ sheet(ti,`<ul class="before">${b}</ul>`)}
 function ovrSheet(){sheet('Feed and rapids',`<div>Feed <b id="sFo">${st.fo||100}</b> %</div><div class="sgrid"><button onclick="ovr(146)">&minus;10</button><button onclick="ovr(144)">100 %</button><button onclick="ovr(145)">+10</button></div>
  <div>Rapids <b id="sRo">${st.ro||100}</b> %</div><div class="sgrid"><button onclick="ovr(151)">25 %</button><button onclick="ovr(150)">50 %</button><button onclick="ovr(149)">100 %</button></div>`)}
 function mdiSheet(){sheet('MDI: one G-code line',`<form class="row" onsubmit="event.preventDefault();mdiRun(this.l.value)"><input type="text" name="l" placeholder="e.g. G0 C90" autocomplete="off" style="flex:3"><input type="submit" value="Run"></form>
@@ -1465,7 +1581,7 @@ let logRead=-1;function tabBadges(){const b=q=>document.querySelector('#tabs but
 // H4 conventions (as its display): Z grows to the left (towards the chuck); X grows towards the centre, so with
 // X0 on the centre line the outside of the part is negative (X = -Ø/2).
 const LTT={en:{tabs:{control:'CNC (G-code)',lathe:'Lathe',index:'Indexing',program:'G-code',h4:'H4 keys',machine:'Machine',params:'Machine parameters',settings:'Settings'},
-  rpm:'Spindle',rpmu:'rpm',ang:'Chuck',chz:'0° here',chzDone:'Chuck angle: 0° here.',cs:{t:'C as spindle',src:'Chuck:',motor:'Motor',stepper:'Stepper C',go:'C START',stop:'C STOP',fwd:'forward ⟳',back:'backward ⟲',lost:'C'+"'"+'s angle is not exact: Home All (or a new C zero) before a program with C.',ask:'Turn the chuck with C at {r} rpm {d}? The chuck must be free to turn.'},now:'On the H4 now',start:'HOLD TO START',running:'RUNNING',
+  rpm:'Spindle',rpmu:'rpm',ang:'Chuck',chz:'0° here',chzDone:'Chuck angle: 0° here.',cs:{t:'C as spindle',src:'Chuck:',motor:'Motor',stepper:'Stepper C',noC:'C is not connected: Machine parameters › C axis (chuck) › Connected.',go:'C START',stop:'C STOP',fwd:'forward ⟳',back:'backward ⟲',lost:'C'+"'"+'s angle is not exact: Home All (or a new C zero) before a program with C.',ask:'Turn the chuck with C at {r} rpm {d}? The chuck must be free to turn.'},now:'On the H4 now',start:'HOLD TO START',running:'RUNNING',
   inch:'The lathe screen works in mm: set the H4 to mm.',gcode:'The H4 is in G-code mode: choose a mode above to switch it to the lathe.',
   pass:'pass',passes:'passes',ready:'ready',estimate:'at',stopped:'time: start the spindle to see it',
   ext:'External',int:'Internal',none:'—',stops:'Stops on: {s} - the arrows stop there',syn:'Z waits for the chuck (SYN on the H4): turn the chuck by hand a little (at most one turn), then Z moves again. The H4 keeps the thread in step this way.',stopsClr:'Clear stops',jogShow:'Jog ▾',jogHide:'Jog ▴',legend:['part','material that comes off','Z0 and lengths','tool path'],sim:'Simulate',
@@ -1513,7 +1629,7 @@ const LTT={en:{tabs:{control:'CNC (G-code)',lathe:'Lathe',index:'Indexing',progr
    passes:'Passes',starts:'Starts',dir:'Direction',hand:'Hand',side:'Side',shape:'Shape',
    infeed:'Infeed',radial:'Radial',flank:'Flank',preset:'Standard',left:'← to the chuck',right:'→ away',rh:'Right',lh:'Left',convex:'Convex (dome)',concave:'Concave (cove)',ext:'External',int:'Internal'}},
  el:{tabs:{control:'CNC (G-code)',lathe:'Τόρνος',index:'Διαιρέσεις',program:'G-code',h4:'Πλήκτρα H4',machine:'Μηχάνημα',params:'Παράμετροι μηχανής',settings:'Ρυθμίσεις'},
-  rpm:'Στροφές',rpmu:'σ.α.λ.',ang:'Τσοκ',chz:'0° εδώ',chzDone:'Γωνία τσοκ: 0° εδώ.',cs:{t:'C ως άτρακτος',src:'Τσοκ:',motor:'Κινητήρας',stepper:'Βηματικό C',go:'C ΕΚΚΙΝΗΣΗ',stop:'C ΣΤΟΠ',fwd:'εμπρός ⟳',back:'πίσω ⟲',lost:'Η γωνία του C δεν είναι ακριβής: Home All (ή νέο μηδέν C) πριν από πρόγραμμα με C.',ask:'Να γυρίσει το τσοκ με τον C στις {r} στροφές {d}; Το τσοκ πρέπει να είναι ελεύθερο να γυρίσει.'},now:'Τώρα στο H4',start:'ΚΡΑΤΑ ΓΙΑ ΕΚΚΙΝΗΣΗ',running:'ΣΕ ΕΞΕΛΙΞΗ',
+  rpm:'Στροφές',rpmu:'σ.α.λ.',ang:'Τσοκ',chz:'0° εδώ',chzDone:'Γωνία τσοκ: 0° εδώ.',cs:{t:'C ως άτρακτος',src:'Τσοκ:',motor:'Κινητήρας',stepper:'Βηματικό C',noC:'Ο C δεν είναι συνδεδεμένος: Παράμετροι μηχανής › Άξονας C (τσοκ) › Συνδεδεμένος.',go:'C ΕΚΚΙΝΗΣΗ',stop:'C ΣΤΟΠ',fwd:'εμπρός ⟳',back:'πίσω ⟲',lost:'Η γωνία του C δεν είναι ακριβής: Home All (ή νέο μηδέν C) πριν από πρόγραμμα με C.',ask:'Να γυρίσει το τσοκ με τον C στις {r} στροφές {d}; Το τσοκ πρέπει να είναι ελεύθερο να γυρίσει.'},now:'Τώρα στο H4',start:'ΚΡΑΤΑ ΓΙΑ ΕΚΚΙΝΗΣΗ',running:'ΣΕ ΕΞΕΛΙΞΗ',
   inch:'Η οθόνη τόρνου δουλεύει σε mm: γύρισε το H4 σε mm.',gcode:'Το H4 είναι σε G-code: διάλεξε λειτουργία επάνω για να γυρίσει σε τόρνο.',
   pass:'πέρασμα',passes:'περάσματα',ready:'έτοιμο',estimate:'στις',stopped:'χρόνος: βάλε μπρος την άτρακτο για να φανεί',
   ext:'Εξωτερικό',int:'Εσωτερικό',none:'—',stops:'Όρια ενεργά: {s} — τα βέλη σταματούν εκεί',syn:'Το Z περιμένει το τσοκ (SYN στο H4): γύρνα λίγο το τσοκ με το χέρι (το πολύ μία στροφή) και το Z ξανακινείται. Έτσι το H4 κρατά το σπείρωμα στη θέση του.',stopsClr:'Σβήσε όρια',jogShow:'Jog ▾',jogHide:'Jog ▴',legend:['κομμάτι','υλικό που φεύγει','Z0 και μήκη','διαδρομή κοπτικού'],sim:'Προσομοίωση',
@@ -1887,7 +2003,10 @@ async function csGo(){const L=ltT().cs;if(!st||!st.cs)return;
  if(st.cs.on||st.cs.want){try{await post('/cspin?rpm=0')}catch(e){msg(T(e.message))}return}
  if(!confirm(L.ask.replace('{r}',csRpm).replace('{d}',csDir>0?L.fwd:L.back)))return;
  try{await post('/cspin?rpm='+(csDir*csRpm))}catch(e){msg(T(e.message))}}
-function csShow(L0){const b=$('ltCs');if(!b)return;const jb=$('jogBox');if(jb&&jb.classList.contains('lathe'))jb.classList.toggle('lc',!!(st.cs&&st.cActive));const cs=st.cs,ok=!!cs&&!!st.cActive&&st.gcodeMode===0;b.hidden=!ok;if(!ok)return;const L=L0.cs;
+function csShow(L0){const b=$('ltCs');if(!b)return;const jb=$('jogBox');if(jb&&jb.classList.contains('lathe'))jb.classList.toggle('lc',!!(st.cs&&st.cActive));const cs=st.cs,inL=!!cs&&st.gcodeMode===0;b.hidden=!inL;if(!inL)return;const L=L0.cs;
+ // app 1.98: always on the lathe screen; with C not connected it is grey and says where C is switched on
+ b.classList.toggle('off',!st.cActive);$('ltCsC').disabled=!st.cActive;
+ if(!st.cActive){$('ltCsL').textContent=L.src;$('ltCsM').textContent=L.motor;$('ltCsC').textContent=L.stepper;$('ltCsM').classList.add('on');$('ltCsC').classList.remove('on');$('ltCsCtl').hidden=true;$('ltCsN').textContent=L.noC;return}
  const useC=csSrc=='c'||!!(cs.on||cs.want);$('ltCsM').textContent=L.motor;$('ltCsC').textContent=L.stepper;$('ltCsM').classList.toggle('on',!useC);$('ltCsC').classList.toggle('on',useC);$('ltCsCtl').hidden=!useC;
  if(csRpm>csMax())csRpm=csMax();
  $('ltCsL').textContent=L.src;$('ltCsV').textContent=(cs.on?Math.abs(+cs.rpm).toFixed(0)+'/':'')+csRpm;$('ltCsD').textContent=csDir>0?'⟳':'⟲';$('ltCsD').title=csDir>0?L.fwd:L.back;$('ltCsD').disabled=!!cs.on;
@@ -2415,7 +2534,7 @@ function ixProgram(v0,sg){const v=Object.assign({},IX_DEF,v0),err=ixCheck(v);if(
  const C=d=>{c+=d;const e=Math.round((c-ce)*10000)/10000;if(Math.abs(e)>1e-9){g('G0 C'+f(e));ce+=e}};
  const what={slot:'shaping '+(inner?'in a bore':'outside'),marks:'marks with a fixed tool, '+(face?'face':'periphery'),
   holes:'router, '+(face?'face':'periphery'),rslot:'router slots along Z, periphery'}[op];
- g('(NanoEls H4 Indexing, app 1.97: '+what+', '+m+' of '+n+' divisions of '+f(pitch)+' deg)');
+ g('(NanoEls H4 Indexing, app 1.98: '+what+', '+m+' of '+n+' divisions of '+f(pitch)+' deg)');
  g('(Start: '+{slot:'tool tip on the surface, in front of the face',marks:face?'tool tip on the face at the outer end of the marks':'tool tip on the surface at the face end of the marks',
   holes:'tool clear of the surface by the gap, over the first place',rslot:'tool clear of the surface by the gap, over the face end of the first slot'}[op]+'. C turns by itself.)');
  g('G21 G91 G94 G8');

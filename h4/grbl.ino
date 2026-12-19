@@ -100,7 +100,7 @@ void grblStatus(int ch) {
   else if (held) state = cnc_hold_complete() || cncPaused ? "Hold:0" : "Hold:1";
   else if (grblJogging && cncBusy()) state = "Jog";
   else if (cncBusy() || stepperIsRunning(&x) || stepperIsRunning(&z)) state = "Run";
-  else if (mode == MODE_GCODE && cncStartRefusal() != NULL && strcmp(cncStartRefusal(), "Home All first") == 0) state = "Alarm";
+  else if (mode == MODE_GCODE && cncStartRefusalFor(NULL, 0) != NULL && strcmp(cncStartRefusalFor(NULL, 0), "Home All first") == 0) state = "Alarm";
   char buf[200];
   float wx = gcSign(&x) * (x.pos + x.originPos) / cncStepsPerUnit(CNC_X) * grblUnit(&x);  // as GCODE counts it
   float wz = gcSign(&z) * (z.pos + z.originPos) / cncStepsPerUnit(CNC_Z) * grblUnit(&z);
@@ -241,7 +241,7 @@ bool grblEnsureOn(int ch) {
     while (mode != MODE_GCODE && millis() - t0 < 500) vTaskDelay(5);
     if (mode != MODE_GCODE) return false;
   }
-  const char* refusal = cncStartRefusal();
+  const char* refusal = cncStartRefusalFor(NULL, 0);
   if (refusal == NULL) refusal = cncAxisMovingRefusal(); // a jog with the keys still moving or braking
   if (refusal != NULL) {
     grblMessage(refusal);
@@ -593,7 +593,7 @@ bool webJogService() {
       webJogRefuse("A program is running");
       return false;
     }
-    const char* refusal = homingActive || homingRequest ? "Home All is running" : cncStartRefusal();
+    const char* refusal = homingActive || homingRequest ? "Home All is running" : cncStartRefusalFor(NULL, 0);
     if (refusal != NULL) {
       webJogRefuse(refusal);
       return false;
