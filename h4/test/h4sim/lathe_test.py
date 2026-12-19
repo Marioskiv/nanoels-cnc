@@ -299,12 +299,17 @@ def outside_stops_checks():
     _, z1, _, _ = hold_key(37, 0.6)        # RIGHT: further out - nothing
     check(abs(z1 - z0) < 0.005 and T.status()["estop"] == 0,
           "outside the stops: the arrow further out does not move Z (%.3f -> %.3f), no emergency stop" % (z0, z1))
-    T.post("/key", code=57)                # LEFT, one press with step 1 mm: towards the stops, by its step only
-    time.sleep(1.2)
+    # LEFT, one press with step 1 mm: towards the stops, by its step only. The reply is checked: a press the H4 could
+    # not take (503 Busy, its key slot still full) was read as "did not move" on GitHub, 2026-12-19
+    code = T.post("/key", code=57)[0]
+    end = time.time() + 3
+    while time.time() < end and abs(T.status()["z"] - z1) < 0.999:
+        time.sleep(0.1)
+    time.sleep(0.3)
     z2 = T.status()["z"]
-    check(abs((z2 - z1) - 1.0) < 0.02 and T.status()["estop"] == 0,
-          "outside the stops: one press towards them moves Z by its step (%.3f -> %.3f, the stop is at %.3f), "
-          "not straight to the stop" % (z1, z2, z0 + 10))
+    check(code == 200 and abs((z2 - z1) - 1.0) < 0.02 and T.status()["estop"] == 0,
+          "outside the stops: one press towards them moves Z by its step (reply %s, %.3f -> %.3f, the stop is at %.3f), "
+          "not straight to the stop" % (code, z1, z2, z0 + 10))
     before = T.status()["z"]
     T.post("/jogstep", axis="z", d=1, f=600)
     time.sleep(0.8)
