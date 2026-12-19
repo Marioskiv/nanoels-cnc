@@ -243,7 +243,7 @@ def c_spindle_checks():
     setup(mode=0, pitch=1.0)
     lathe(do="start")
     time.sleep(0.5)
-    s0, m0 = T.sim(), T.sim()["motors"]
+    snap0 = T.sim(); m0 = snap0["motors"]  # one snapshot: spindleCounts and Z read at the same instant
     code_s, text_s = T.post("/cspin", rpm=20)
     time.sleep(2.0)
     st = T.status()
@@ -260,9 +260,18 @@ def c_spindle_checks():
     end = time.time() + 6
     while T.status()["cs"]["on"] and time.time() < end:
         time.sleep(0.1)
-    time.sleep(0.5)
-    m3, s3 = T.sim()["motors"], T.sim()
-    turns = (s3["spindleCounts"] - s0["spindleCounts"]) / COUNTS
+    # wait until the chuck has truly stopped (spindleCounts stable), not just until cs.on flips: at a 6 s timeout the
+    # chuck may still be decelerating, and then turns and Z were read while moving (flaky, GitHub 2026-12-19)
+    prev = None
+    end = time.time() + 6
+    while time.time() < end:
+        time.sleep(0.2)
+        c = T.sim()["spindleCounts"]
+        if prev is not None and c == prev:
+            break
+        prev = c
+    snap3 = T.sim(); m3 = snap3["motors"]  # one snapshot, chuck at rest: spindleCounts and Z at the same instant
+    turns = (snap3["spindleCounts"] - snap0["spindleCounts"]) / COUNTS
     dz = abs(m3["Z"] - m0["Z"]) / T.SPM["Z"]
     st = T.status()
     check(turns > 1.0 and abs(dz - turns * 1.0) < 0.02 * turns + 0.02,
