@@ -144,6 +144,16 @@ int main() {
     snprintf(what, sizeof(what), "M3 waits, M0: waits %u, first at line %u (%s), notes %u", r.waits, r.waitLine, r.waitReason, r.notes);
     check(!refused(r) && r.waits == 2 && r.waitLine == 2 && strstr(r.waitReason, "router on") && r.notes == 0, what);
   }
+  // 7d. the program's operator message (MSG) before the tool change is said before the start too (1.69); the comment
+  // closed on the line before; a comment that is not MSG is not
+  {
+    cnc_bench_t r = run("G21 G90 G18\n( Setup: X0 = the chuck axis )\n(MSG, T1 D6.000: touch off Z on the stock top with the "
+                        "tool end: Z 1.000)\nT1 M6\nG0 X10 Z1\nG1 Z-1 F100\n(msg,check the clamp)\nM0\nM2\n");
+    snprintf(what, sizeof(what), "MSG before M6 and M0: waits %u at line %u (%.120s)", r.waits, r.waitLine, r.waitReason);
+    check(!refused(r) && r.waits == 2 && r.waitLine == 4 &&
+          strstr(r.waitReason, "put in tool T1, then: T1 D6.000: touch off Z on the stock top with the tool end: Z 1.000; ON") != NULL,
+          what);
+  }
   // 7c. nothing to say: no wait, no note
   {
     cnc_bench_t r = run("G21 G90 G18\nG0 X10 Z1\nG1 Z-1 F100\nG0 Z1\nM2\n");

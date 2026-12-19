@@ -13,6 +13,7 @@
   position stays exact. No Arduino dependency: the same test runs on a PC (test/cnc_bench_pc.cpp).
 */
 #pragma once
+#include "cnc_gcode.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -36,10 +37,10 @@ typedef struct {
   // what the operator should know before the start (the interpreter's notes, which it gives again when it gets there):
   uint32_t waits;            // times the program waits for the operator (M0 / M1 / M6, M3 switching the router on)
   uint32_t waitLine;         // the first one, and why
-  char waitReason[96];
+  char waitReason[CNC_GC_MSG_MAX + 64];
   uint32_t notes;            // lines with a note that do not wait (G43 H, G96, M7 / M8, the spindle not switched)
   uint32_t noteLine;         // the first one, a G43 H before any other (tool lengths are not stored: touch off Z)
-  char note[96];
+  char note[CNC_GC_MSG_MAX + 64];
 } cnc_bench_t;
 
 // nowUs: a clock in microseconds; yield: called now and then (the firmware lets other tasks run), not timed.
@@ -48,4 +49,5 @@ void cnc_bench_run(const char* text, size_t length, cnc_bench_t* result, uint64_
 
 // One line of a stored program from pos, as the firmware reads it: ( ) and ; comments removed, blanks around trimmed;
 // returns the position after its '\n'. Lines are numbered by their '\n' (as Test and the running program count them).
+// Every comment of the line goes to cnc_gc_comment() (an operator message "(MSG, ...)" is said at the next pause).
 size_t cnc_bench_line(const char* text, size_t length, size_t pos, char* out, size_t outSize, size_t* outLen);

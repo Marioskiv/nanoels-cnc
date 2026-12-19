@@ -184,7 +184,7 @@ const bool WIFI_ENABLED = true; // web page on the controller: G-code files, sta
 #define SOFTWARE_VERSION 12
 // Version of this CNC fork's firmware: the app compares it with the newest "firmware-v..." release on GitHub.
 // Raise it with every firmware change that is released.
-#define FW_VERSION "1.68"
+#define FW_VERSION "1.69"
 
 // To be changed whenever a different PCB / encoder / stepper / ... design is used.
 #define HARDWARE_VERSION 4
@@ -741,6 +741,8 @@ long gcodeFeedDuPerSec = GCODE_FEED_DEFAULT_DU_SEC;
 bool gcodeInitialized = false;
 bool gcodeAbsolutePositioning = true;
 bool gcodeInBrace = false;
+char gcodeComment[CNC_GC_MSG_MAX + 8];  // the text of the comment being read (1.69: "(MSG, ...)" for the operator)
+size_t gcodeCommentLen = 0;
 bool gcodeInSemicolon = false;
 bool serialInKeycode = false;
 int serialKeycode = 0;
@@ -2626,7 +2628,7 @@ void cncLinkWatch() {
 // A pause until Resume (page), ON (H4) or '~': M0 / M1 / M6 / M3, and before going down when starting from a line.
 // False when the program was stopped meanwhile. Two text buffers in turn: the screen redraws when the pointer changes.
 bool cncWaitResume(const char* text) {
-  static char pauseText[2][160];
+  static char pauseText[2][CNC_GC_MSG_MAX + 160];
   static int pauseIdx = 0;
   pauseIdx ^= 1;
   snprintf(pauseText[pauseIdx], sizeof(pauseText[0]), "%s", text);
@@ -2947,7 +2949,7 @@ bool cncProcessLine(const String& line, bool isSerial) {
   }
   cncLineNo++;
   cncRingRecord(cncLineNo, line.c_str());
-  char msg[96];
+  char msg[CNC_GC_MSG_MAX + 64];
   float dwell = 0;
   int r;
   while (true) {
@@ -3014,13 +3016,15 @@ bool cncProcessLine(const String& line, bool isSerial) {
     if (!cncDwell(dwell)) return false;
   } else if (r == CNC_PAUSE) {
     const char* say = msg[0] ? msg : "Paused: ON to go on";  // M6: which tool; M0 / M1: why
-    // a Wrap program of the polar converter (router radial, it starts with "( Wrap G-code"): the new tool is touched
-    // off on X, the radius, not on Z (app 1.98)
-    char wrapSay[160];
+    // a Wrap program of the polar converter (router radial, it starts with "( Wrap G-code") without an operator message
+    // (MSG) at its tool changes: the new tool is touched off on X, the radius, on a measured diameter, and on Z with
+    // its side on the free end, + the tool radius (the program's Z is the tool centre) (1.68; Z: 1.69)
+    char wrapSay[CNC_GC_MSG_MAX + 160];
     const char* z = strstr(say, "touch off Z");
     if (z != NULL && gcodeProgramData != NULL && strncmp(gcodeProgramData, "( Wrap G-code", 13) == 0) {
-      snprintf(wrapSay, sizeof(wrapSay), "%.*stouch off X (the radius) on a measured diameter%s", (int)(z - say), say,
-               z + strlen("touch off Z"));
+      snprintf(wrapSay, sizeof(wrapSay),
+               "%.*stouch off X (the radius) on a measured diameter and Z with the tool side on the free end (+ the tool "
+               "radius)%s", (int)(z - say), say, z + strlen("touch off Z"));
       say = wrapSay;
     }
     if (!cncWaitResume(say)) return false;
@@ -3109,7 +3113,14 @@ void taskGcode(void *param) {
     if (charCode > 0) {
       gotChar = true;
       if (gcodeInBrace) {
-        if (receivedChar == ')') gcodeInBrace = false;
+        if (receivedChar == ')') {
+          gcodeInBrace = false;
+          // a program's comment: an operator message (MSG, ...) is said at the next pause (M6, M0)
+          gcodeComment[gcodeCommentLen] = '\0';
+          if (mode == MODE_GCODE && isOn && !gcodeInSave) cnc_gc_comment(gcodeComment);
+        } else if (charCode >= 32 && gcodeCommentLen + 1 < sizeof(gcodeComment)) {
+          gcodeComment[gcodeCommentLen++] = receivedChar;
+        }
       } else if (serialInKeycode) {
         if (charCode < 32) {
           if (serialKeycode == 0) {
@@ -3125,6 +3136,7 @@ void taskGcode(void *param) {
         }
       } else if (receivedChar == '(') {
         gcodeInBrace = true;
+        gcodeCommentLen = 0;
       } else if (receivedChar == ';' /* start of comment till end of line */) {
         gcodeInSemicolon = true;
       } else if (gcodeInSemicolon && charCode >= 32) {

@@ -12,14 +12,22 @@
 
 // A line as the firmware reads a stored program: ( ) and ; comments removed, blanks around trimmed.
 size_t cnc_bench_line(const char* text, size_t length, size_t pos, char* out, size_t outSize, size_t* outLen) {
-  size_t n = 0;
+  size_t n = 0, nc = 0;
   bool paren = false, semicolon = false;
+  char comment[CNC_GC_MSG_MAX + 8];  // the comment's text, for cnc_gc_comment (1.69)
   while (pos < length && text[pos] != '\n') {
     char c = text[pos++];
     if (paren) {
-      if (c == ')') paren = false;
+      if (c == ')') {
+        paren = false;
+        comment[nc] = '\0';
+        cnc_gc_comment(comment);
+      } else if (c != '\r' && nc + 1 < sizeof(comment)) {
+        comment[nc++] = c;
+      }
     } else if (c == '(') {
       paren = true;
+      nc = 0;
     } else if (c == ';') {
       semicolon = true;
     } else if (!semicolon && c != '\r' && n + 1 < outSize) {
@@ -45,7 +53,7 @@ void cnc_bench_run(const char* text, size_t length, cnc_bench_t* r, uint64_t (*n
   cnc_taken_t taken[CNC_BLOCK_BUFFER_SIZE];
   int32_t tool[CNC_N_AXIS];
   for (int i = 0; i < CNC_N_AXIS; i++) r->minSteps[i] = r->maxSteps[i] = tool[i] = cnc_plan_position()[i];
-  char line[256], msg[96];
+  char line[256], msg[CNC_GC_MSG_MAX + 64];
   size_t pos = 0;
   uint32_t lineNo = 0;
   uint64_t busyStart = nowUs();

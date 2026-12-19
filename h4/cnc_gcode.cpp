@@ -65,6 +65,7 @@ static double tloZ;                  // G43.1 tool length offset on Z, mm
 static bool retractToR;              // G99 (start, as LinuxCNC): back to R; G98: back to the level where the series began
 static bool overridesEnabled = true; // M48 (start) / M49 / M50 P: the feed and rapid overrides apply to the moves
 static bool exactStop = false;       // G61.1: every move ends at rest (G61 / G64: false)
+static char operatorMsg[CNC_GC_MSG_MAX];  // the last (MSG, ...) not said yet (1.69)
 // What the program asked of the spindle, the coolant and the tool. The H4 switches neither spindle nor
 // coolant: the state is kept and reported (Grbl $G, the page), and the first request of a program gets a note.
 static int spindleState = 5;
@@ -169,7 +170,20 @@ void cnc_gc_reset_modes() {
   spindleState = 5;
   coolMist = coolFlood = false;
   notedSpindle = notedCoolant = false;
+  operatorMsg[0] = '\0';
 }
+
+void cnc_gc_comment(const char* text) {
+  while (*text == ' ' || *text == '\t') text++;
+  if (strncasecmp(text, "MSG,", 4) != 0) return;
+  text += 4;
+  while (*text == ' ' || *text == '\t') text++;
+  snprintf(operatorMsg, sizeof(operatorMsg), "%s", text);
+  size_t n = strlen(operatorMsg);
+  while (n > 0 && (operatorMsg[n - 1] == ' ' || operatorMsg[n - 1] == '\t' || operatorMsg[n - 1] == '\r')) operatorMsg[--n] = '\0';
+}
+
+const char* cnc_gc_pending_msg() { return operatorMsg; }
 
 void cnc_gc_sync(const int32_t pos[CNC_N_AXIS], const int32_t machineOffset[CNC_N_AXIS], const bool neg[CNC_N_AXIS]) {
   g93Carry = 0;
@@ -1169,8 +1183,15 @@ int cnc_gc_line(const char* line, uint32_t lineNo, char* msg, int msgLen, float*
   if (mTool == 61) toolNow = (int)VAL('Q');
   if (mTool == 6) {
     result = CNC_PAUSE;
-    char t[128];
-    snprintf(t, sizeof(t), "tool change: put in tool T%d, touch off Z, then ON / Resume", toolSelected);
+    char t[CNC_GC_MSG_MAX + 64];
+    if (operatorMsg[0]) {
+      // the post said what to touch off with this cutter, and the value (1.69): e.g. Wrap: X on a measured diameter,
+      // Z with the side of the tool on the stock end (+ the tool radius)
+      snprintf(t, sizeof(t), "tool change: put in tool T%d, then: %s; ON / Resume", toolSelected, operatorMsg);
+      operatorMsg[0] = '\0';
+    } else {
+      snprintf(t, sizeof(t), "tool change: put in tool T%d, touch off Z, then ON / Resume", toolSelected);
+    }
     note(t);
     toolNow = toolSelected;
     spindleState = 5;  // LinuxCNC stops the spindle for a tool change
@@ -1261,6 +1282,16 @@ int cnc_gc_line(const char* line, uint32_t lineNo, char* msg, int msgLen, float*
     arc.condition = condition;
   } else if (plainMove) {
     planLine(target, feed, condition, lineNo);
+  }
+  if ((mStop == 0 || mStop == 60 || (mStop == 1 && !machine.skipOptionalStop)) && operatorMsg[0]) {
+    // (MSG, ...) before the stop: said with it (1.69)
+    char t[CNC_GC_MSG_MAX + 64];
+    snprintf(t, sizeof(t), "%s: %s; ON / Resume goes on",
+             mStop == 0 ? "program stop (M0)" : mStop == 60 ? "pallet change pause (M60)" : "optional stop (M1)", operatorMsg);
+    operatorMsg[0] = '\0';
+    note(t);
+    result = CNC_PAUSE;
+    mStop = -1;
   }
   if (mStop == 0 || mStop == 60) { result = CNC_PAUSE; note(mStop == 0 ? "program stop (M0): ON / Resume goes on" : "pallet change pause (M60): ON / Resume goes on"); }
   if (mStop == 1) {

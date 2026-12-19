@@ -1164,12 +1164,22 @@ const I18NW={yes:'ναι',no:'όχι',high:'υψηλό',LOW:'ΧΑΜΗΛΟ','(ok)
 // the interpreter's most frequent notes (tool change, tool length, router on), also as the status while it waits
 const I18N_NOTES=[[/tool change: put in tool T(\d+), touch off Z, then ON \/ Resume/g,'αλλαγή κοπτικού: βάλε το T$1, κάνε άγγιγμα Z, μετά ON / Συνέχεια'],
  [/tool change: put in tool T(\d+), touch off X \(the radius\) on a measured diameter, then ON \/ Resume/g,'αλλαγή κοπτικού: βάλε το T$1, κάνε άγγιγμα X (η ακτίνα) σε μετρημένη διάμετρο, μετά ON / Συνέχεια'],
+ // firmware 1.69: a Wrap program without messages: Z too, with the side of the tool (the program's Z is the tool centre)
+ [/tool change: put in tool T(\d+), touch off X \(the radius\) on a measured diameter and Z with the tool side on the free end \(\+ the tool radius\), then ON \/ Resume/g,'αλλαγή κοπτικού: βάλε το T$1, κάνε άγγιγμα X (η ακτίνα) σε μετρημένη διάμετρο και Z με το πλάι του κοπτικού στην ελεύθερη άκρη (+ η ακτίνα του κοπτικού), μετά ON / Συνέχεια'],
+ // firmware 1.69: the program's own message (MSG) at a tool change / stop; the Polar CNC post's words inside it
+ [/tool change: put in tool T(\d+), then: (.*); ON \/ Resume/g,'αλλαγή κοπτικού: βάλε το T$1, μετά: $2· ON / Συνέχεια'],
+ [/program stop \(M0\): (.+); ON \/ Resume goes on/g,'διακοπή προγράμματος (M0): $1· ON / Συνέχεια'],
+ [/touch off X on a measured diameter with the tool end: X = (-?)diameter\/2/g,'άγγιγμα X με τη μύτη σε μετρημένη διάμετρο: X = $1διάμετρος/2'],
+ [/touch off X on a measured diameter with the tool end: X = (-?)the diameter/g,'άγγιγμα X με τη μύτη σε μετρημένη διάμετρο: X = $1η διάμετρος'],
+ [/Touch off Z on the stock end with the tool side: Z ([-\d.]+) = ([-\d.]+) \+ radius ([\d.]+)/g,'Άγγιγμα Z με το ΠΛΑΪ του κοπτικού στην άκρη του υλικού: Z $1 = $2 + ακτίνα $3'],
+ [/Touch off Z on the stock end with the tool side: Z = ([-\d.]+) \+ the tool radius/g,'Άγγιγμα Z με το ΠΛΑΪ του κοπτικού στην άκρη του υλικού: Z = $1 + η ακτίνα του κοπτικού'],
+ [/touch off Z on the stock top with the tool end: Z ([-\d.]+)\. X needs none: X0 = the chuck axis/g,'άγγιγμα Z με τη μύτη στο πάνω μέρος του υλικού: Z $1. Ο X δεν θέλει: X0 = ο άξονας του τσοκ'],
  [/G43 H: tool lengths are not stored yet, touch off Z for every tool/g,'G43 H: τα μήκη κοπτικών δεν αποθηκεύονται ακόμα, κάνε άγγιγμα Z για κάθε κοπτικό'],
  [/M([34]) S([\d.]+): switch the spindle \/ router on by hand \((clockwise|counter-clockwise)\), then Resume/g,(m,a,b,c)=>'M'+a+' S'+b+': άναψε την άτρακτο / τον router με το χέρι ('+(c=='clockwise'?'δεξιόστροφα':'αριστερόστροφα')+'), μετά Συνέχεια']];
 function i18nNotes(t){for(const [re,to] of I18N_NOTES)t=t.replace(re,to);return t}
 function i18nCheckExtra(r){return i18nNotes(r).replace(/ It will wait for you (\d+) times?, first at line (\d+): /,(m,n,l)=>' Θα σε περιμένει '+n+(n=='1'?' φορά':' φορές')+', πρώτη στη γραμμή '+l+': ').replace(/ Note, line (\d+): /,' Σημείωση, γραμμή $1: ')}
 const I18NR=[
- [/^(tool change: put in tool T\d+, touch off Z, then ON \/ Resume|G43 H: tool lengths are not stored yet, touch off Z for every tool|M[34] S[\d.]+: switch the spindle \/ router on by hand \((?:clockwise|counter-clockwise)\), then Resume)$/,t=>i18nNotes(t)],
+ [/^(tool change: put in tool T\d+, .*|program stop \(M0\): .+; ON \/ Resume goes on|G43 H: tool lengths are not stored yet, touch off Z for every tool|M[34] S[\d.]+: switch the spindle \/ router on by hand \((?:clockwise|counter-clockwise)\), then Resume)$/,t=>i18nNotes(t)],
  [/^Homed: Z (yes|no) · X (yes|no) · C (yes|no)(.*)$/,(m,a,b,c,r)=>'Home: Z '+I18NW[a]+' · X '+I18NW[b]+' · C '+I18NW[c]+r.replace(/ · machine ([ZX]) /g,' · μηχανή $1 ').replace(' · HOMING',' · HOMING')],
  [/^Feed (\S+) \/min · spindle (\S+) rpm · step buffer empties: (\S+)(.*)$/,(m,a,b,c,r)=>'Πρόωση '+a+' /min · άτρακτος '+b+' σ.α.λ. · άδειασμα buffer βημάτων: '+c+r.replace(' · EMERGENCY STOP',' · ΕΚΤΑΚΤΗ ΑΝΑΓΚΗ').replace(' · the H4 is not in GCODE mode',' · το H4 δεν είναι σε λειτουργία GCODE')],
  [/^Free (\S+) MB of (\S+) MB · program memory (.*)$/,(m,a,b,r)=>'Ελεύθερα '+a+' MB από '+b+' MB · μνήμη προγράμματος '+r.replace('without PSRAM: up to','χωρίς PSRAM: ως')],
@@ -1344,8 +1354,9 @@ async function beforeSheet(k){let c=null;try{c=await(await fetch('/config')).jso
  else{ti=t('G-code — before you start','G-code — πριν ξεκινήσεις');
   b=(req?ok(homed,homed?'Home All: done since the H4 started.':'Home All first: programs start only after it (Home).',homed?'Home All: έγινε από το άναμμα.':'Πρώτα Home All: τα προγράμματα ξεκινούν μόνο μετά από αυτό (Home).'):home)+
    i('After Home All, X0 is the chuck centre: the router tip is on the chuck axis. On the face (polar) X needs no touch-off.','Μετά το Home All το X0 είναι το κέντρο του τσοκ: η μύτη του router είναι στον άξονα του τσοκ. Στο πρόσωπο (πολικό) ο X δεν θέλει άγγιγμα.')+
-   i('Z0: touch off on the stock top, with the value the program\'s first lines give.','Z0: άγγιγμα στο πάνω μέρος του υλικού, με την τιμή που γράφουν οι πρώτες γραμμές του προγράμματος.')+
-   i('Wrap (router radial): touch off X, the radius, on a measured diameter, with every tool (the H4 says so at each tool change).','Wrap (router ακτινικά): άγγιγμα X, η ακτίνα, σε μετρημένη διάμετρο, με κάθε κοπτικό (το H4 το λέει σε κάθε αλλαγή).')+
+   i('Face (polar), with every tool: touch off Z with the tool end on the stock top, with the value the program\'s first lines give.','Πρόσωπο (πολικό), με κάθε κοπτικό: άγγιγμα Z με τη μύτη στο πάνω μέρος του υλικού, με την τιμή που γράφουν οι πρώτες γραμμές του προγράμματος.')+
+   i('Wrap (router radial), with every tool: X with the tool end on a measured diameter (X = the radius); Z with the SIDE of the tool on the free end: Z = the end + the tool radius (the program\'s Z is the tool centre).','Wrap (router ακτινικά), με κάθε κοπτικό: X με τη μύτη σε μετρημένη διάμετρο (X = η ακτίνα)· Z με το ΠΛΑΪ του κοπτικού στην ελεύθερη άκρη: Z = η άκρη + η ακτίνα του κοπτικού (ο Z του προγράμματος είναι το κέντρο του κοπτικού).')+
+   i('At each tool change the H4 shows what to touch off and the value, when the program says it (MSG, Polar CNC 2.28).','Σε κάθε αλλαγή κοπτικού το H4 δείχνει τι αγγίζεις και την τιμή, όταν το γράφει το πρόγραμμα (MSG, Polar CNC 2.28).')+
    i('Tool change (M6): face: Z to its park first, then X to the centre; Wrap: X out to X max, Z stays (tailstock).','Αλλαγή κοπτικού (M6): πρόσωπο: πρώτα ο Z στη στάθμευση, μετά ο X στο κέντρο· Wrap: ο X έξω στο X max, ο Z μένει (κουκουβάγια).')+
    cRow+gpRow}
  sheet(ti,`<ul class="before">${b}</ul>`)}

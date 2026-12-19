@@ -13,7 +13,7 @@
 bool cnc_runfrom_prepare(const char* text, size_t length, uint32_t n, double nowZ, cnc_runfrom_t* r, void (*yield)()) {
   memset(r, 0, sizeof(*r));
   r->highestZ = nowZ;
-  char line[256], msg[96];
+  char line[256], msg[CNC_GC_MSG_MAX + 64];
   float minutes[CNC_BLOCK_BUFFER_SIZE];
   size_t pos = 0;
   uint32_t lineNo = 0;
