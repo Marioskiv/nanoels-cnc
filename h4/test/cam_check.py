@@ -9,7 +9,7 @@ for gz in sorted(glob.glob(os.path.join(here, "cam", "*.gz"))):
     name = os.path.basename(gz)[:-3]
     path = os.path.join(out, name)
     open(path, "wb").write(gzip.open(gz).read())
-    if not name.endswith("_polar.ngc"):
+    if not name.endswith(("_polar.ngc", "_wrap.ngc")):
         # X Y Z milling as written by the CAM: everything up to the first Y move is read, that line stops it
         trace = subprocess.run([os.path.join(out, "gcode_trace"), path], capture_output=True, text=True).stdout
         err = [l for l in trace.splitlines() if " ERR " in l]
@@ -19,7 +19,7 @@ for gz in sorted(glob.glob(os.path.join(here, "cam", "*.gz"))):
         print("%s: %s" % (name, "read up to line %d, the first Y move: refused, no Y axis" % first_y if ok else "UNEXPECTED: %s (first Y line %d)" % (err[:1], first_y)))
         fails += 0 if ok else 1
         continue
-    # the converted X Z C program: simulation, corners, self-test, LinuxCNC
+    # the converted X Z C program (face or wrap): simulation, corners, self-test, LinuxCNC
     r = subprocess.run([os.path.join(out, "cnc_sim"), path, "--machine", "marios"], capture_output=True, text=True)
     print("%s: %s" % (name, r.stdout.splitlines()[0].split(": ", 1)[1] if r.stdout else r.stderr))
     if r.returncode: print(r.stdout); fails += 1
