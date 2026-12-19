@@ -92,6 +92,18 @@ L=['G21 G90 G18 G8','G0 X20 Z1 C0','G93']
 for i in range(1500): L.append('G1 X%.3f C%.2f F60000' % (20 + 0.01 * (i + 1), (i + 1) * 0.05))
 open('$OUT/rate.ngc', 'w').write('\\n'.join(L + ['G94', 'M2']) + '\\n')"
 run "$OUT/rate.ngc" --machine marios --task-gap-ms 50
+# the Indexing screen's programs (app 1.97), made by the app's own page in node: they run to their end exactly, also
+# with backlash and the H4 interrupt order (lathe/indexing.js checks every move of 1500 of them)
+IX=""
+if command -v node > /dev/null; then
+  rm -rf "$OUT/ix"
+  node lathe/indexing.js ../../android/app/src/main/assets/h4/index.html --emit "$OUT/ix" > "$OUT/ix.txt" || { cat "$OUT/ix.txt"; fail=$((fail + 1)); }
+  tail -1 "$OUT/ix.txt"
+  IX=$(ls "$OUT"/ix/*.ngc)
+  for f in $IX; do run "$f"; run "$f" --machine marios --delayed --backlash 40,80,3; done
+else
+  echo "indexing programs: no node here, not checked"
+fi
 for f in "$@"; do run "$f"; done
 echo "simulation: $fail failure(s)"
 # G93: every move ends when the sum of 1/F says, without a drift over many moves (FluidNC issue 1372), also for
@@ -179,7 +191,7 @@ g++ -O2 -Wall -Wextra -std=c++17 -o "$OUT/runfrom_test" runfrom_test.cpp ../cnc_
 "$OUT/runfrom_test" || fail=$((fail + 1))
 # the controller's self-test (cnc_bench.cpp) on the sample programs
 g++ -O2 -Wall -Wextra -std=c++17 -o "$OUT/cnc_bench_pc" cnc_bench_pc.cpp ../cnc_bench.cpp ../cnc_core.cpp ../cnc_gcode.cpp
-"$OUT/cnc_bench_pc" polar_sample.ngc lathecode_sample.ngc || fail=$((fail + 1))
+"$OUT/cnc_bench_pc" polar_sample.ngc lathecode_sample.ngc $IX || fail=$((fail + 1))
 # the time estimate before a start (firmware 1.49, cnc_bench.cpp): the same programs run in the full simulation of the
 # step interrupt (cnc_sim, task every 1 ms) must take what was estimated, within 1 %
 est_fail=0
@@ -197,7 +209,7 @@ done
 if [ -n "$RS274" ]; then
   g++ -O2 -Wall -Wextra -std=c++17 -o "$OUT/gcode_trace" gcode_trace.cpp ../cnc_core.cpp ../cnc_gcode.cpp
   python3 lcnc_compare.py "$RS274" "$OUT/gcode_trace" 1000 1 || fail=$((fail + 1))
-  python3 lcnc_compare.py "$RS274" "$OUT/gcode_trace" polar_sample.ngc modes_sample.ngc g611_sample.ngc || fail=$((fail + 1))
+  python3 lcnc_compare.py "$RS274" "$OUT/gcode_trace" polar_sample.ngc modes_sample.ngc g611_sample.ngc $IX || fail=$((fail + 1))
   # M48 / M49 / M50 and G61 / G61.1 / G64 in force for the same moves as in LinuxCNC
   python3 modes_compare.py "$RS274" "$OUT/gcode_trace" 500 1 modes_sample.ngc g611_sample.ngc g64_sample.ngc || fail=$((fail + 1))
 fi

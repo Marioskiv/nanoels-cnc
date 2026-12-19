@@ -209,6 +209,18 @@ canvas{background:#000;border-radius:8px;display:block;margin:auto;max-width:100
 .ltinfo{font-size:12.5px;color:var(--dim);line-height:1.35}.ltinfo .bad{color:var(--bad)}.ltinfo .ltmore{font-weight:700}.ltinfo .ddb{display:inline-flex;vertical-align:middle;margin:1px 4px 1px 0}.ltmoresh p{margin:0 0 9px;line-height:1.45}
 .ltnow{font:11.5px/1.35 ui-monospace,monospace;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ltbot{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}
+/* app 1.97: Indexing (the chuck stands, C divides) */
+.ix{display:grid!important;grid-template-rows:minmax(0,1fr) auto;gap:8px}
+.ixmain{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;min-height:0}.ixmain>.ltview,.ixmain>.card.ltpanel{grid-area:auto}
+.ixview{padding:6px;gap:4px}.ixview svg{flex:1;min-height:0;width:100%}.ixjogt{align-self:flex-start}.ixjog{flex:1;min-height:0;overflow:auto}
+.ixsel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.ixsel .f{display:flex;flex-direction:column;gap:3px;min-width:0}.ixsel label{font-size:12px;color:var(--dim)}
+.ixsel .seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}.ixsel .seg button{flex:1;border:0;border-radius:0;background:var(--tile);padding:9px 4px;font-size:13.5px;color:var(--fg)}
+.ixsel .seg button.on{background:var(--or);color:#111;font-weight:700}.ixhead{font:800 15px system-ui;color:var(--or)}
+.ixbot{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}.ixshow{padding:12px 18px}.ixmsg{font-size:13px;color:var(--dim)}.ixmsg.bad{color:var(--bad);font-weight:600}
+.ixcode{width:min(560px,100%)}.ixcode pre{margin:0;max-height:60vh;overflow:auto;font:12.5px/1.35 ui-monospace,monospace;background:var(--tile);border:1px solid var(--line);border-radius:8px;padding:8px}
+.ixcode .ok{border:0;border-radius:10px;background:var(--ok);color:#fff;font-weight:700;padding:10px}
+@media (max-aspect-ratio:1/1){.ixmain{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(150px,36%) minmax(0,1fr)}}
+@media (max-width:520px){.ixsel{grid-template-columns:minmax(0,1fr)}.ixbot{grid-template-columns:auto 1fr;}.ixbot .ltstart{grid-column:1/-1;min-width:0}}
 /* app 1.96: feed % while an operation runs; the spindle turning backwards */
 .ltfeed{display:flex;align-items:center;gap:6px}.ltfeed button{border:1px solid var(--line);border-radius:9px;background:var(--tile);color:var(--fg);font:800 20px system-ui;width:44px;height:40px}
 .ltfeed span{display:flex;flex-direction:column;align-items:center;min-width:58px;line-height:1.1}.ltfeed small{color:var(--dim);font-size:11px}.ltfeed b{font:700 18px ui-monospace,monospace}
@@ -297,6 +309,11 @@ button.ddb.on{border-color:var(--or)}button.ddb.on>i{transform:rotate(180deg)}bu
 <div class="ltbot"><button type="button" class="ltstart" id="ltStart"><span class="fill" id="ltFill"></span><span id="ltStartT"></span></button>
 <div class="ltprog"><b class="ltrev" id="ltRev" hidden></b><div class="bar"><div id="ltBar"></div></div><small id="ltProg"></small><small class="ltnow" id="ltNow"></small></div>
 <div class="ltfeed" id="ltFeed" hidden><button type="button" data-f="-1">&minus;</button><span><small id="ltFeedL"></small><b id="ltFeedV">100%</b></span><button type="button" data-f="1">+</button></div></div>
+</section>
+<section class="scr ix" data-tab="index" hidden>
+<div class="ixmain"><div class="ltview ixview"><button type="button" class="ltjogt ixjogt" id="ixJogT"></button><svg id="ixSvg" viewBox="0 0 600 340" preserveAspectRatio="xMidYMid meet"></svg><div class="ltjog ixjog" id="ixJog" hidden></div></div>
+<div class="card ltpanel ixpanel" id="ixForm"></div></div>
+<div class="ixbot"><button type="button" class="ixshow" id="ixShowB"></button><div class="ixmsg" id="ixMsg"></div><button type="button" class="ltstart" id="ixStart"><span id="ixStartT"></span></button></div>
 </section>
 <section class="scr" data-tab="program" hidden>
 <div class="cncback"><button type="button" onclick="tab('control')">&lsaquo; CNC Control</button></div>
@@ -635,7 +652,7 @@ function cfgErrShow(){const e=$('cfgErr'),t=st.cfgErr||'';e.hidden=!t;if(t)e.tex
 // the screen is the H4's mode. Opening CNC (Control, G-code) puts the H4 in GCODE mode; opening Lathe puts it in a
 // lathe mode (the H4 refuses while something runs, and says why). A mode changed on the H4's keys brings the app to
 // its screen. Machine, Machine parameters and Settings belong to both.
-const CNC_TABS=['control','program'];
+const CNC_TABS=['control','program','index'];  // app 1.97: Indexing runs G-code programs
 let modeSeen=null,modeWant=null,modeAsked=0;
 async function modeFollowScreen(t){if(DEMO||st.gcodeMode===undefined)return;
  const wantG=CNC_TABS.includes(t)?1:t=='lathe'?0:null;if(wantG===null||wantG===st.gcodeMode)return;
@@ -1344,6 +1361,7 @@ function pagers(){requestAnimationFrame(()=>document.querySelectorAll('.pg').for
 addEventListener('resize',()=>{pagers();if(curTab=='program')drawPath()});
 // Tabs and sub-tabs: one screen each (the phone's Back key goes to the screen before); the last ones are remembered.
 const TABS=[['lathe','Lathe','<path d="M3 8h4v8H3zM7 10h11v4H7z"/><path d="M18 9l3 3-3 3"/>'],
+ ['index','Indexing','<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v4M19.4 7.8l-3.5 2M19.4 16.2l-3.5-2M12 20.5v-4M4.6 16.2l3.5-2M4.6 7.8l3.5 2"/>'],
  ['control','CNC (G-code)','<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 4v3M20 12h-3M12 20v-3M4 12h3"/>'],
  ['program','G-code','<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>'],
  ['machine','Machine','<path d="M3 12h4l3-7 4 14 3-7h4"/>'],
@@ -1380,6 +1398,7 @@ function ltJogToggle(){ltJogOpen=!ltJogOpen;try{localStorage.setItem('h4ltjog',l
 function ltJogShow(){const L=ltT();$('ltJog').hidden=!ltJogOpen;$('ltJogT').textContent=ltJogOpen?L.jogHide:L.jogShow;$('ltJogT').classList.toggle('on',ltJogOpen)}
 function jogPlace(t){const b=$('jogBox');if(!b)return;
  if(t=='lathe'){if(b.parentNode!==$('ltJog'))$('ltJog').appendChild(b);b.classList.add('lathe');const lc=!!(st&&st.cs&&st.cActive);b.classList.toggle('lc',lc);if(jogAxis=='C'&&!lc)selAxis('Z')}
+ else if(t=='index'){if(b.parentNode!==$('ixJog'))$('ixJog').appendChild(b);b.classList.add('lathe');b.classList.toggle('lc',!!(st&&st.cActive));if(jogAxis=='C'&&!(st&&st.cActive))selAxis('Z')}
  else if(t=='control'){if(b.parentNode!==$('ctl'))$('ctl').insertBefore(b,$('ctl').querySelector('.act'));b.classList.remove('lathe','lc')}}
 function tab(t,noHist){jogPlace(t);if(!TN.includes(t))t='control';if(window.ddClose)ddClose();if(t!=curTab)alog('SCREEN',t);if(window.navOpen&&$('tabs').classList.contains('open'))setTimeout(()=>navOpen(false));if(t!=curTab){curTab=t;
   document.querySelectorAll('main>section').forEach(s=>s.hidden=s.dataset.tab!=t);
@@ -1387,7 +1406,7 @@ function tab(t,noHist){jogPlace(t);if(!TN.includes(t))t='control';if(window.ddCl
   modeFollowScreen(t);
   if(t=='machine'){logRead=logSeen;tabBadges()}
   try{localStorage.setItem('h4tab',t)}catch(e){}if(!noHist)try{history.pushState({t},'','#'+t)}catch(e){}}
- if(t!='settings')setShow('',true);if(t!='params')parShow('',true);else if(!parOpen)parShow('',true);sub(t,subs[t],true);pagers();navShow();if(t=='program')requestAnimationFrame(drawPath)}
+ if(t!='settings')setShow('',true);if(t!='params')parShow('',true);else if(!parOpen)parShow('',true);sub(t,subs[t],true);pagers();navShow();if(t=='program')requestAnimationFrame(drawPath);if(t=='index')ixShow()}
 function sub(t,p,quiet){const bar=document.querySelector(`.subtabs[data-s="${t}"]`);if(!bar)return;const sec=bar.parentElement;
  const all=[...bar.children].map(b=>b.dataset.p);if(!all.includes(p))p=all[0];subs[t]=p;try{localStorage.setItem('h4subs',JSON.stringify(subs))}catch(e){}
  [...bar.children].forEach(b=>b.classList.toggle('on',b.dataset.p==p));sec.querySelectorAll('.pane').forEach(x=>x.hidden=x.dataset.p!=p);
@@ -1445,7 +1464,7 @@ let logRead=-1;function tabBadges(){const b=q=>document.querySelector('#tabs but
 // then presses ON through the H4's key queue: the H4 itself moves the tool to the start and runs the mode.
 // H4 conventions (as its display): Z grows to the left (towards the chuck); X grows towards the centre, so with
 // X0 on the centre line the outside of the part is negative (X = -Ø/2).
-const LTT={en:{tabs:{control:'CNC (G-code)',lathe:'Lathe',program:'G-code',h4:'H4 keys',machine:'Machine',params:'Machine parameters',settings:'Settings'},
+const LTT={en:{tabs:{control:'CNC (G-code)',lathe:'Lathe',index:'Indexing',program:'G-code',h4:'H4 keys',machine:'Machine',params:'Machine parameters',settings:'Settings'},
   rpm:'Spindle',rpmu:'rpm',ang:'Chuck',chz:'0° here',chzDone:'Chuck angle: 0° here.',cs:{t:'C as spindle',src:'Chuck:',motor:'Motor',stepper:'Stepper C',go:'C START',stop:'C STOP',fwd:'forward ⟳',back:'backward ⟲',lost:'C'+"'"+'s angle is not exact: Home All (or a new C zero) before a program with C.',ask:'Turn the chuck with C at {r} rpm {d}? The chuck must be free to turn.'},now:'On the H4 now',start:'HOLD TO START',running:'RUNNING',
   inch:'The lathe screen works in mm: set the H4 to mm.',gcode:'The H4 is in G-code mode: choose a mode above to switch it to the lathe.',
   pass:'pass',passes:'passes',ready:'ready',estimate:'at',stopped:'time: start the spindle to see it',
@@ -1493,7 +1512,7 @@ const LTT={en:{tabs:{control:'CNC (G-code)',lathe:'Lathe',program:'G-code',h4:'H
    dnom:'Part Ø now (measured) mm',dbore:'Hole Ø now (measured) mm',dthr:'Final Ø (bottom of the thread) mm',rx:'Radius X mm',big:'Large Ø',bigchuck:'to the chuck',bigface:'at the face',male:'Male',female:'Female',
    passes:'Passes',starts:'Starts',dir:'Direction',hand:'Hand',side:'Side',shape:'Shape',
    infeed:'Infeed',radial:'Radial',flank:'Flank',preset:'Standard',left:'← to the chuck',right:'→ away',rh:'Right',lh:'Left',convex:'Convex (dome)',concave:'Concave (cove)',ext:'External',int:'Internal'}},
- el:{tabs:{control:'CNC (G-code)',lathe:'Τόρνος',program:'G-code',h4:'Πλήκτρα H4',machine:'Μηχάνημα',params:'Παράμετροι μηχανής',settings:'Ρυθμίσεις'},
+ el:{tabs:{control:'CNC (G-code)',lathe:'Τόρνος',index:'Διαιρέσεις',program:'G-code',h4:'Πλήκτρα H4',machine:'Μηχάνημα',params:'Παράμετροι μηχανής',settings:'Ρυθμίσεις'},
   rpm:'Στροφές',rpmu:'σ.α.λ.',ang:'Τσοκ',chz:'0° εδώ',chzDone:'Γωνία τσοκ: 0° εδώ.',cs:{t:'C ως άτρακτος',src:'Τσοκ:',motor:'Κινητήρας',stepper:'Βηματικό C',go:'C ΕΚΚΙΝΗΣΗ',stop:'C ΣΤΟΠ',fwd:'εμπρός ⟳',back:'πίσω ⟲',lost:'Η γωνία του C δεν είναι ακριβής: Home All (ή νέο μηδέν C) πριν από πρόγραμμα με C.',ask:'Να γυρίσει το τσοκ με τον C στις {r} στροφές {d}; Το τσοκ πρέπει να είναι ελεύθερο να γυρίσει.'},now:'Τώρα στο H4',start:'ΚΡΑΤΑ ΓΙΑ ΕΚΚΙΝΗΣΗ',running:'ΣΕ ΕΞΕΛΙΞΗ',
   inch:'Η οθόνη τόρνου δουλεύει σε mm: γύρισε το H4 σε mm.',gcode:'Το H4 είναι σε G-code: διάλεξε λειτουργία επάνω για να γυρίσει σε τόρνο.',
   pass:'πέρασμα',passes:'περάσματα',ready:'έτοιμο',estimate:'στις',stopped:'χρόνος: βάλε μπρος την άτρακτο για να φανεί',
@@ -1637,7 +1656,7 @@ const ltFmt=(v,d)=>v===''||v==null?'—':(+v).toFixed(d);   // an empty value sh
 const ltXs=x=>'XRØ'[2-ltXv()]+' '+ltXn(x).toFixed(2),ltZt=z=>'Z '+ltZs(+z).toFixed(1);
 let ltViewSeen='';function ltViewChanged(){const k=ltZv()+','+ltXv();if(k==ltViewSeen)return;ltViewSeen=k;if(window.ltReady){ltLast={};ltForm();if(st.lathe)ltShow()}if($('lkXr'))lookForm()}
 function ltLang(){const L=ltT();document.documentElement.lang=look.lang=='el'?'el':'en';
- for(const [t,n] of Object.entries(L.tabs)){const b=document.querySelector('#tabs button[data-t="'+t+'"] span');if(b)b.textContent=n}navShow();
+ for(const [t,n] of Object.entries(L.tabs)){const b=document.querySelector('#tabs button[data-t="'+t+'"] span');if(b)b.textContent=n}navShow();if(curTab=='index'&&window.ixShow)ixShow();
  $('ltOps').innerHTML=LTOPS.map(([m,ic])=>`<button type="button" class="ltop" data-m="${m}"><svg viewBox="0 0 40 31" aria-hidden="true">${ic}</svg><span>${L.m[m]}</span></button>`).join('');
  $('ltSim').textContent='▶ '+L.sim;$('ltDroH').textContent=L.dro;ltVwBtns();$('ltChz').textContent=L.chz;$('ltStartT').textContent=L.start;
  const cols=['#8b95a6','#ff7a2e',AXC.Z,'var(--dim)'];$('ltLeg').innerHTML=L.legend.map((t,i)=>`<span><i style="background:${cols[i]}"></i>${t}</span>`).join('');
@@ -2356,6 +2375,219 @@ function ltSimRun(){if(ltAnim){ltAnim=null;ltDraw();return}const G=ltGeo(),p=G.p
   if(d<T)requestAnimationFrame(step);else setTimeout(()=>{ltAnim=null;ltDraw()},1500)};
  requestAnimationFrame(step)}
 $('ltSim').addEventListener('click',ltSimRun);
+// IX-BEGIN (app 1.97) Indexing: the chuck stands, C divides. Each form makes a G-code program that the H4 runs in its
+// GCODE mode, in G91 from where the tool stands when START is pressed (no G-code zero needed), and ends where it began.
+// C turns only with the tool clear of the part: in front of the face (shaping) or lifted by 'ret' / 'gap'.
+// Pure functions: the page tests run them in node (h4/test/lathe/indexing.js) and h4sim runs their programs on the
+// whole firmware (h4/test/h4sim/indexing_test.py).
+// sg: the GCODE directions of this H4 (settings xGcRev / zGcRev): out = the sign of X away from the centre, chuck = the
+// sign of Z towards the chuck. The lathe modes count X+ towards the centre and Z+ towards the chuck; GCODE counts the
+// other way where the setting says so.
+function ixSigns(xRev,zRev){return {out:xRev?1:-1,chuck:zRev?-1:1}}
+const IX_DEF={where:'per',head:'tool',kind:'slot',side:0,n:6,m:'',a0:0,
+ len:20,dep:2,step:0.05,ret:0.3,feed:1500,wid:0,tw:0,dia:0,      // shaping (keyway, splines): stroke, depth, per stroke
+ l1:3,l5:5,l10:8,md:0.1,mfeed:300,                               // marks: lengths (each, every 5th, every 10th), depth
+ gap:1,hd:3,peck:1,hfeed:60,                                     // router holes / marks: gap, depth, peck, plunge feed
+ rlen:20,rdep:1,rstep:0.2,rfeed:300};                            // router slots along Z
+// which program: where (per = periphery, face), head (tool = a fixed tool, as a shaper; router), kind (slot, marks)
+function ixOp(v){if(v.head=='router')return v.where!='face'&&v.kind=='slot'?'rslot':'holes';return v.where=='face'||v.kind=='marks'?'marks':'slot'}
+// The checks: the name of the first wrong value, or '' when the values can make a program.
+function ixCheck(v){const num=k=>+v[k],pos=k=>num(k)>0;
+ if(!(Number.isInteger(num('n'))&&num('n')>=1&&num('n')<=360))return 'n';
+ if(v.m!==''&&v.m!=null&&!(Number.isInteger(+v.m)&&+v.m>=1&&+v.m<=num('n')))return 'm';
+ if(!(isFinite(num('a0'))&&Math.abs(num('a0'))<=360))return 'a0';
+ const op=ixOp(v);
+ if(op=='slot'){for(const k of ['len','dep','step','feed'])if(!pos(k))return k;if(!(num('ret')>=0))return 'ret';if(num('step')>num('dep'))return 'step';
+  if(num('wid')>0){if(!pos('tw'))return 'tw';if(!pos('dia'))return 'dia';if(num('wid')>=Math.PI*num('dia')/num('n'))return 'wid'}}
+ if(op=='marks'){for(const k of ['l1','md','mfeed','ret'])if(!pos(k))return k;if(!(num('l5')>=num('l1')))return 'l5';if(!(num('l10')>=num('l5')))return 'l10'}
+ if(op=='holes'){for(const k of ['hd','hfeed'])if(!pos(k))return k;if(!(num('gap')>=0))return 'gap';if(!(num('peck')>=0))return 'peck'}
+ if(op=='rslot'){for(const k of ['rlen','rdep','rstep','rfeed'])if(!pos(k))return k;if(!(num('gap')>=0))return 'gap';if(num('rstep')>num('rdep'))return 'rstep'}
+ return ''}
+function ixProgram(v0,sg){const v=Object.assign({},IX_DEF,v0),err=ixCheck(v);if(err)return {err};
+ const f=x=>{let s=(Math.round(x*10000)/10000).toFixed(4).replace(/0+$/,'').replace(/\.$/,'');return s=='-0'?'0':s};
+ const L=[],n=+v.n,m=v.m===''||v.m==null?n:+v.m,pitch=360/n,op=ixOp(v),face=v.where=='face',inner=op=='slot'&&v.side==1;
+ // the sign of a move into the material: on the periphery X towards the centre (outside) or away from it (in a bore);
+ // on the face Z towards the chuck
+ const xin=inner?sg.out:-sg.out,zin=sg.chuck,X=d=>'X'+f(xin*d),Z=d=>'Z'+f(zin*d),A=face?Z:X;
+ const g=s=>L.push(s);let c=0,ce=0,cuts=0,strokes=0;
+ // C: each move is the rounded way from where the written moves have put C to the exact angle wanted, so that the
+ // rounding of 360 / n does not add up (n = 7: 0.0002 deg after a turn, found by indexing.js)
+ const C=d=>{c+=d;const e=Math.round((c-ce)*10000)/10000;if(Math.abs(e)>1e-9){g('G0 C'+f(e));ce+=e}};
+ const what={slot:'shaping '+(inner?'in a bore':'outside'),marks:'marks with a fixed tool, '+(face?'face':'periphery'),
+  holes:'router, '+(face?'face':'periphery'),rslot:'router slots along Z, periphery'}[op];
+ g('(NanoEls H4 Indexing, app 1.97: '+what+', '+m+' of '+n+' divisions of '+f(pitch)+' deg)');
+ g('(Start: '+{slot:'tool tip on the surface, in front of the face',marks:face?'tool tip on the face at the outer end of the marks':'tool tip on the surface at the face end of the marks',
+  holes:'tool clear of the surface by the gap, over the first place',rslot:'tool clear of the surface by the gap, over the face end of the first slot'}[op]+'. C turns by itself.)');
+ g('G21 G91 G94 G8');
+ if(v.head=='router')g('M0 (Turn the router on, then Resume)');
+ const r=+v.ret;
+ if(op=='marks')g('G0 '+A(-r));  // lifted: C turns with the tool off the surface
+ C(+v.a0);
+ for(let i=0;i<m;i++){
+  if(i>0)C(pitch);
+  if(op=='slot'){
+   // shaping: strokes along Z towards the chuck at the feed; back fast with the tool lifted by ret; each stroke a step
+   // deeper. A slot wider than the tool: more cuts beside it, C turned by the angle of (width - tool) on the diameter.
+   const D=+v.dep,s=+v.step,S=+v.len,W=+v.wid,tw=+v.tw;
+   let offs=[0];if(W>tw&&tw>0){const span=(W-tw)/(Math.PI*+v.dia)*360,k=Math.ceil((W-tw)/(0.8*tw));offs=[];for(let j=0;j<=k;j++)offs.push(-span/2+span*j/k)}
+   let cc=0;
+   for(const o of offs){C(o-cc);cc=o;let d=0;
+    while(d<D-1e-9){const st=Math.min(s,D-d);d+=st;g('G1 '+X(st)+' F'+f(+v.feed));g('G1 '+Z(S));if(r)g('G0 '+X(-r));g('G0 '+Z(-S));if(r)g('G0 '+X(r));strokes++}
+    g('G0 '+X(-D))}
+   C(-cc)}
+  if(op=='marks'){
+   // a mark: into the material by md, along by its length (every 10th the longest, every 5th the middle one), out
+   const len=i%10==0?+v.l10:i%5==0?+v.l5:+v.l1,d=+v.md;
+   g('G1 '+A(r+d)+' F'+f(+v.mfeed));
+   if(face)g('G1 X'+f(-sg.out*len));else g('G1 '+Z(len));
+   g('G0 '+A(-(r+d)));
+   if(face)g('G0 X'+f(sg.out*len));else g('G0 '+Z(-len));strokes++}
+  if(op=='holes'){
+   // router: in by gap + depth, in pecks of 'peck' (back out to the start between them: chips out), back out
+   const gap=+v.gap,h=+v.hd,q=+v.peck;let d=0;
+   if(q>0&&q<h){while(d<h-1e-9){const nd=Math.min(h,d+q);if(d>0){const cl=Math.min(0.2,gap+d);g('G0 '+A(gap+d-cl));g('G1 '+A(nd-d+cl)+' F'+f(+v.hfeed))}else g('G1 '+A(gap+nd)+' F'+f(+v.hfeed));g('G0 '+A(-(gap+nd)));d=nd;strokes++}}
+   else{g('G1 '+A(gap+h)+' F'+f(+v.hfeed));g('G0 '+A(-(gap+h)));strokes++}}
+  if(op=='rslot'){
+   // router slot along Z: down a step at a third of the feed, along Z, the next step deeper coming back
+   const gap=+v.gap,D=+v.rdep,s=+v.rstep,Ln=+v.rlen;let d=0,dir=1;
+   g('G1 '+X(gap)+' F'+f(+v.rfeed));
+   while(d<D-1e-9){const st=Math.min(s,D-d);d+=st;g('G1 '+X(st)+' F'+f(+v.rfeed/3));g('G1 '+Z(dir*Ln)+' F'+f(+v.rfeed));dir=-dir;strokes++}
+   g('G0 '+X(-(gap+D)));if(dir<0)g('G0 '+Z(-Ln))}
+  cuts++}
+ C(-c);  // C back to where it started
+ if(op=='marks')g('G0 '+A(r));
+ g('G90');g('M2');
+ return {text:L.join('\n')+'\n',lines:L.length,cuts,strokes,op,turn:(m-1)*pitch+(+v.a0)}}
+// IX-END
+// app 1.97 (Marios: "keyways inside and outside with strokes of Z as a shaper, splines, marks; the router on the face
+// and on the periphery, C dividing and standing"): the Indexing screen. Where (periphery / face) and the head (a fixed
+// tool / a router) choose the work; the values make a program (ixProgram above) that the H4 runs in GCODE mode.
+const IXT={en:{where:'Where',per:'Periphery',face:'Face',head:'Head',tool:'Fixed tool',router:'Router',work:'Work',
+  kslot:'Keyway / splines',kmarks:'Marks',kholes:'Holes / marks',krslot:'Slots (end mill)',side:'Side',out:'Outside',bore:'In a bore',
+  op:{slot:'Keyway / splines (shaping)',marks:'Marks',holes:'Holes / marks',rslot:'Slots with an end mill'},
+  gDiv:'Divisions',gCut:'Cut',gMark:'Marks',gHole:'Router',
+  f:{n:'Divisions n',m:'How many (— all)',a0:'Start angle °',len:'Stroke (Z) mm',dep:'Depth mm',step:'Depth per stroke',ret:'Lift mm',feed:'Stroke mm/min',
+   wid:'Slot width (— tool)',tw:'Tool width mm',dia:'Ø there mm',l1:'Mark mm',l5:'Every 5th mm',l10:'Every 10th mm',md:'Mark depth mm',mfeed:'Feed mm/min',
+   gap:'Gap mm',hd:'Depth mm',peck:'Peck mm (0: none)',hfeed:'Plunge mm/min',rlen:'Slot (Z) mm',rdep:'Depth mm',rstep:'Depth per pass',rfeed:'Feed mm/min'},
+  startAt:{slot:'Start: the tool tip touching the surface, in front of the face (Z clear of the part). Strokes go towards the chuck.',
+   marks:'Start: the tool tip touching the surface at the face end of the marks. Marks go towards the chuck.',
+   fmarks:'Start: the tool tip touching the face at the outer end of the marks. Marks go towards the centre.',
+   holes:'Start: the router clear of the surface by the gap, over the first place.',
+   rslot:'Start: the router clear of the surface by the gap, over the face end of the first slot.'},
+  rNote:'The program stops at the start: turn the router on, then Resume.',ctr:'Router on the periphery: its axis at the centre height.',
+  sum:'{c} × · {s} strokes · cutting ≈ {t} min · {l} lines',order:'1, 2, … in the order C turns',
+  bad:'Check: {f}',noC:'The C axis is off (Machine parameters › C axis).',pause:'Settings › GCODE mode: “Pause the program when the spindle stops” is on: with the chuck standing the program would wait. Turn it off for indexing.',
+  busy:'A program is running.',demo:'Demo: nothing is sent to the H4.',start:'PROGRAM ▸ START',show:'Program',close:'Close',sent:'indexing.ngc sent',
+  jogShow:'Jog ▾',jogHide:'Drawing ▴',noCfg:'The H4’s settings could not be read: try again.',mode:'The H4 did not go to GCODE mode: ',start0:'Start'},
+ el:{where:'Πού',per:'Περιφέρεια',face:'Πρόσωπο',head:'Κεφαλή',tool:'Σταθερό κοπτικό',router:'Router',work:'Εργασία',
+  kslot:'Σφηνόδρομος / πολύσφηνο',kmarks:'Σημάδια',kholes:'Τρύπες / σημάδια',krslot:'Αυλάκια (κονδύλι)',side:'Πλευρά',out:'Εξωτερικά',bore:'Μέσα σε τρύπα',
+  op:{slot:'Σφηνόδρομος / πολύσφηνο (πλάνη)',marks:'Σημάδια',holes:'Τρύπες / σημάδια',rslot:'Αυλάκια με κονδύλι'},
+  gDiv:'Διαιρέσεις',gCut:'Κοπή',gMark:'Σημάδια',gHole:'Router',
+  f:{n:'Διαιρέσεις n',m:'Πόσες (— όλες)',a0:'Γωνία αρχής °',len:'Διαδρομή (Z) mm',dep:'Βάθος mm',step:'Βάθος ανά διαδρομή',ret:'Σήκωμα mm',feed:'Διαδρομή mm/min',
+   wid:'Πλάτος (— κοπτικό)',tw:'Πλάτος κοπτικού mm',dia:'Ø εκεί mm',l1:'Σημάδι mm',l5:'Κάθε 5ο mm',l10:'Κάθε 10ο mm',md:'Βάθος σημαδιού mm',mfeed:'Πρόωση mm/min',
+   gap:'Απόσταση mm',hd:'Βάθος mm',peck:'Βήμα mm (0: χωρίς)',hfeed:'Βύθιση mm/min',rlen:'Αυλάκι (Z) mm',rdep:'Βάθος mm',rstep:'Βάθος ανά πέρασμα',rfeed:'Πρόωση mm/min'},
+  startAt:{slot:'Αρχή: η μύτη του κοπτικού ακουμπά την επιφάνεια, μπροστά από το πρόσωπο (ο Z έξω από το κομμάτι). Οι διαδρομές πάνε προς το τσοκ.',
+   marks:'Αρχή: η μύτη ακουμπά την επιφάνεια στην άκρη των σημαδιών προς το πρόσωπο. Τα σημάδια πάνε προς το τσοκ.',
+   fmarks:'Αρχή: η μύτη ακουμπά το πρόσωπο στην εξωτερική άκρη των σημαδιών. Τα σημάδια πάνε προς το κέντρο.',
+   holes:'Αρχή: το router σε απόσταση «Απόσταση» από την επιφάνεια, πάνω από την πρώτη θέση.',
+   rslot:'Αρχή: το router σε απόσταση «Απόσταση» από την επιφάνεια, πάνω από την άκρη του πρώτου αυλακιού προς το πρόσωπο.'},
+  rNote:'Το πρόγραμμα σταματά στην αρχή: άναψε το router και πάτα Συνέχεια.',ctr:'Router στην περιφέρεια: ο άξονάς του στο ύψος του κέντρου.',
+  sum:'{c} × · {s} διαδρομές · κοπή ≈ {t} λεπτά · {l} γραμμές',order:'1, 2, … με τη σειρά που γυρίζει ο C',
+  bad:'Έλεγξε: {f}',noC:'Ο άξονας C είναι κλειστός (Παράμετροι μηχανής › άξονας C).',pause:'Ρυθμίσεις › GCODE: το «Παύση του προγράμματος όταν σταματά η άτρακτος» είναι ανοιχτό: με το τσοκ σταματημένο το πρόγραμμα θα περίμενε. Κλείσ’ το για τις διαιρέσεις.',
+  busy:'Τρέχει πρόγραμμα.',demo:'Demo: τίποτα δεν στέλνεται στο H4.',start:'ΠΡΟΓΡΑΜΜΑ ▸ START',show:'Πρόγραμμα',close:'Κλείσιμο',sent:'Στάλθηκε το indexing.ngc',
+  jogShow:'Jog ▾',jogHide:'Σχέδιο ▴',noCfg:'Δεν διαβάστηκαν οι ρυθμίσεις του H4: ξαναδοκίμασε.',mode:'Το H4 δεν πήγε σε GCODE: ',start0:'Αρχή'}};
+function ixT(){return IXT[look.lang=='el'?'el':'en']}
+// [key, decimals, arrow step, optional (empty allowed)]
+const IXF={div:[['n',0,1],['m',0,1,1],['a0',1,5]],
+ slot:[['len',1,1],['dep',2,0.1],['step',3,0.01],['ret',2,0.1],['feed',0,100],['wid',2,0.5,1],['tw',2,0.5],['dia',1,1]],
+ marks:[['l1',1,0.5],['l5',1,0.5],['l10',1,0.5],['md',2,0.05],['ret',2,0.1],['mfeed',0,50]],
+ holes:[['gap',1,0.5],['hd',2,0.5],['peck',2,0.5],['hfeed',0,10]],
+ rslot:[['rlen',1,1],['gap',1,0.5],['rdep',2,0.1],['rstep',2,0.05],['rfeed',0,50]]};
+let ixV=Object.assign({},IX_DEF);try{Object.assign(ixV,JSON.parse(localStorage.getItem('h4ix')||'{}'))}catch(e){}
+let ixJogOpen=false,ixCfgSg=null;
+function ixSave(){try{localStorage.setItem('h4ix',JSON.stringify(ixV))}catch(e){}}
+function ixSg(){if(ixCfgSg)return ixCfgSg;const it=k=>cfg&&cfg.items&&(cfg.items.find(i=>i.k==k)||{}).v;return ixSigns(!!it('xGcRev'),!!it('zGcRev'))}
+function ixFields(){const op=ixOp(ixV);return IXF[op].filter(f=>op!='slot'||!(f[0]=='tw'||f[0]=='dia')||+ixV.wid>0)}
+function ixFmt(k,v,d){return v===''||v==null||(k=='wid'&&!+v)?'—':(+v).toFixed(d)}
+function ixForm(){const L=ixT(),v=ixV,op=ixOp(v),face=v.where=='face';
+ const seg=(k,opts)=>`<div class="seg" data-ix="${k}">${opts.map(([val,t])=>`<button type="button" data-v="${val}" class="${String(v[k])===String(val)?'on':''}">${t}</button>`).join('')}</div>`;
+ const kinds=v.head=='router'?(face?[]:[['marks',L.kholes],['slot',L.krslot]]):(face?[]:[['slot',L.kslot],['marks',L.kmarks]]);
+ const fld=f=>`<div class="f"><label>${L.f[f[0]]}</label><div class="step"><button type="button" data-ixk="${f[0]}" data-d="-1">−</button><button type="button" class="numv" data-ixk="${f[0]}">${ixFmt(f[0],v[f[0]],f[1])}</button><button type="button" data-ixk="${f[0]}" data-d="1">+</button></div></div>`;
+ const grp=(t,fs)=>`<div class="ltg ltgc"><h4>${t}</h4><div class="ltgf">${fs.map(fld).join('')}</div></div>`;
+ $('ixForm').innerHTML=`<div class="ixsel"><div class="f"><label>${L.where}</label>${seg('where',[['per',L.per],['face',L.face]])}</div>
+  <div class="f"><label>${L.head}</label>${seg('head',[['tool',L.tool],['router',L.router]])}</div>
+  ${kinds.length?`<div class="f"><label>${L.work}</label>${seg('kind',kinds)}</div>`:''}
+  ${op=='slot'?`<div class="f"><label>${L.side}</label>${seg('side',[[0,L.out],[1,L.bore]])}</div>`:''}</div>
+  <div class="ixhead">${face?L.face:L.per} · ${v.head=='router'?L.router:L.tool} · ${L.op[op]}${op=='slot'?' · '+(v.side==1?L.bore:L.out):''}</div>
+  ${grp(L.gDiv,IXF.div)}${grp(op=='marks'?L.gMark:op=='slot'?L.gCut:L.gHole,ixFields())}
+  <div class="ltinfo" id="ixInfo"></div>`;
+ ixInfo()}
+function ixTime(text){let t=0,F=0;for(const l of text.split('\n')){const s=l.replace(/\(.*?\)/g,'');const g=k=>{const m=s.match(new RegExp(k+'(-?[\\d.]+)'));return m?+m[1]:0};
+  if(/F/.test(s))F=g('F');if(/^G1\b/.test(s)&&F>0)t+=Math.hypot(g('X'),g('Z'))/F}return t}
+function ixInfo(){const L=ixT(),v=ixV,op=ixOp(v),e=$('ixInfo');if(!e)return;const p=ixProgram(v,ixSg());let h='';
+ if(p.err)h=`<div class="bad">${L.bad.replace('{f}',L.f[p.err]||p.err)}</div>`;
+ else h=`<div>${L.sum.replace('{c}',p.cuts).replace('{s}',p.strokes).replace('{t}',ixTime(p.text).toFixed(1)).replace('{l}',p.lines)}</div>`;
+ h+=`<div><b>${L.startAt[op=='marks'&&v.where=='face'?'fmarks':op]}</b></div>`;
+ if(v.head=='router')h+=`<div>${L.rNote}${v.where!='face'?' '+L.ctr:''}</div>`;
+ e.innerHTML=h;$('ixStart').disabled=!!p.err;ixDraw()}
+function ixSet(k,val){ixV[k]=val;ixSave()}
+$('ixForm').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ const sg=b.closest('[data-ix]');if(sg){const k=sg.dataset.ix;let val=b.dataset.v;if(k=='side')val=+val;ixSet(k,val);ixForm();return}
+ const k=b.dataset.ixk;if(!k)return;const f=Object.values(IXF).flat().find(f=>f[0]==k);
+ if(b.classList.contains('numv')){ixPadOpen(k,f);return}
+ let x=(ixV[k]===''?0:+ixV[k])+(+b.dataset.d)*f[2];x=Math.round(x*1e4)/1e4;if(k!='a0')x=Math.max(0,x);if(k=='n'||k=='m')x=Math.max(1,Math.min(360,Math.round(x)));
+ ixSet(k,x);b.parentNode.querySelector('.numv').textContent=ixFmt(k,x,f[1]);if(k=='wid')ixForm();else ixInfo()});
+function ixPadOpen(k,f){ltPad(ixT().f[k],ixV[k],!!f[3],n=>{ixSet(k,n===''?(k=='wid'?0:''):n);ixForm()})}
+// the drawing: the end of the part (divisions, what each one cuts) and its side (where the tool starts, which way it goes)
+function ixDraw(){const s=$('ixSvg');if(!s||ixJogOpen)return;const L=ixT(),v=ixV,op=ixOp(v),n=+v.n||1,m=v.m===''||v.m==null?n:Math.min(n,+v.m||0),face=v.where=='face';
+ const O='var(--or)',D='var(--dim)',P='var(--line)',cx=165,cy=172,R=128,inner=op=='slot'&&v.side==1,Rb=inner?R*.5:0;let h='';
+ h+=`<circle cx="${cx}" cy="${cy}" r="${R}" fill="var(--card)" stroke="${D}" stroke-width="2"/>`;if(inner)h+=`<circle cx="${cx}" cy="${cy}" r="${Rb}" fill="var(--tile)" stroke="${D}" stroke-width="2"/>`;
+ h+=`<circle cx="${cx}" cy="${cy}" r="3" fill="${D}"/>`;
+ const pt=(a,r)=>[cx+r*Math.sin(a*Math.PI/180),cy-r*Math.cos(a*Math.PI/180)],ln=(a,r1,r2,c,w)=>{const[x1,y1]=pt(a,r1),[x2,y2]=pt(a,r2);return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`};
+ const dpx=x=>Math.max(5,Math.min(40,x*8));
+ for(let i=0;i<n;i++){const a=+v.a0+i*360/n,on=i<m;if(n<=120)h+=ln(a,inner?Rb-6:R,inner?Rb:R+6,P,1);if(!on)continue;
+  if(op=='slot'||op=='rslot'){const w=Math.max(3,Math.min(30,(+v.wid>0?+v.wid:+v.tw>0?+v.tw:3)*3));const d=dpx(op=='slot'?+v.dep:+v.rdep);
+   if(inner)h+=ln(a,Rb,Rb+d,O,w);else h+=ln(a,R-d,R,O,w)}
+  else if(op=='marks'){const len=i%10==0?+v.l10:i%5==0?+v.l5:+v.l1;h+=face?ln(a,R-dpx(len)*1.2,R,O,2.5):ln(a,R,R+dpx(len)*.6,O,2.5)}
+  else if(face){const[x,y]=pt(a,R*.68);h+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6" fill="${O}"/>`}
+  else h+=ln(a,R-dpx(+v.hd),R,O,5);
+  if(n<=36||i<2){const[x,y]=pt(a,(inner?Rb:R)+(inner?-16:op=='marks'&&!face?R*0+36:18));h+=`<text x="${x.toFixed(1)}" y="${(y+4).toFixed(1)}" text-anchor="middle" font-size="${i<2?13:10}" font-weight="${i<2?700:400}" fill="${i<2?'var(--fg)':D}">${i+1}</text>`}}
+ h+=`<text x="${cx}" y="334" text-anchor="middle" font-size="11" fill="${D}">${L.order}</text>`;
+ // side: chuck on the left, the face on the right
+ const x0=335,x1=545,yT=104,yB=244,ym=(yT+yB)/2,lenMm=op=='slot'?+v.len:op=='rslot'?+v.rlen:op=='marks'&&!face?+v.l10:10,sc=Math.min(8,150/Math.max(lenMm,1));
+ h+=`<rect x="${x0-22}" y="${yT-26}" width="22" height="${yB-yT+52}" fill="${P}"/><rect x="${x0}" y="${yT}" width="${x1-x0}" height="${yB-yT}" fill="var(--card)" stroke="${D}" stroke-width="2"/>`;
+ if(inner)h+=`<rect x="${x0+60}" y="${ym-28}" width="${x1-x0-60}" height="56" fill="var(--tile)" stroke="${D}" stroke-dasharray="5 4"/>`;
+ let tx=x1+12,ty=yT;const arrow=(x1_,y1_,x2_,y2_)=>`<line x1="${x1_}" y1="${y1_}" x2="${x2_}" y2="${y2_}" stroke="var(--fg)" stroke-width="2" marker-end="url(#ixA)"/>`;
+ if(op=='slot'){const y=inner?ym-28:yT,d=dpx(+v.dep),w=+v.len*sc;h+=`<rect x="${x1-w}" y="${inner?y-d:y}" width="${w}" height="${d}" fill="${O}"/>`;ty=y;tx=x1+14;const ya=inner?y+18:y-18;h+=arrow(x1+6,ya,x1-w,ya)}
+ else if(op=='rslot'){const d=dpx(+v.rdep),w=+v.rlen*sc;h+=`<rect x="${x1-w}" y="${yT}" width="${w}" height="${d}" fill="${O}"/>`;tx=x1-6;ty=yT-14;h+=`<rect x="${tx-7}" y="${ty-40}" width="14" height="34" rx="3" fill="${D}"/>`}
+ else if(op=='marks'&&!face){const w=+v.l10*sc;h+=`<rect x="${x1-w}" y="${yT-1}" width="${w}" height="4" fill="${O}"/>`;tx=x1;ty=yT;h+=arrow(x1+4,yT-16,x1-w,yT-16)}
+ else if(op=='marks'){h+=`<rect x="${x1-3}" y="${yT}" width="4" height="${Math.min(70,+v.l10*sc)}" fill="${O}"/>`;tx=x1;ty=yT;h+=arrow(x1+16,yT+4,x1+16,yT+Math.min(70,+v.l10*sc))}
+ else if(face){const d=dpx(+v.hd);h+=`<rect x="${x1-d}" y="${yT+24}" width="${d}" height="12" fill="${O}"/>`;tx=x1+6+(+v.gap>0?8:0);ty=yT+30;h+=`<rect x="${tx}" y="${ty-6}" width="40" height="12" rx="3" fill="${D}"/>`}
+ else{const d=dpx(+v.hd);h+=`<rect x="${x1-40}" y="${yT}" width="12" height="${d}" fill="${O}"/>`;tx=x1-34;ty=yT-6-(+v.gap>0?8:0);h+=`<rect x="${tx-6}" y="${ty-40}" width="12" height="40" rx="3" fill="${D}"/>`}
+ h+=`<circle cx="${tx}" cy="${ty}" r="5" fill="var(--fg)"/><text x="${tx}" y="${ty>yT+10?ty+22:Math.max(14,ty-(op=='rslot'||op=='holes'&&!face?50:10))}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fg)">${L.start0}</text>`;
+ s.innerHTML=`<defs><marker id="ixA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--fg)"/></marker></defs>`+h}
+function ixShowProgram(){const L=ixT(),p=ixProgram(ixV,ixSg());if(p.err){msg(L.bad.replace('{f}',L.f[p.err]||p.err));return}
+ const o=document.createElement('div');o.className='ltpad';o.innerHTML=`<div class="ltpadb ixcode"><div class="ltpadt">indexing.ngc · ${p.lines}</div><pre></pre><button type="button" class="ok">${L.close}</button></div>`;
+ o.querySelector('pre').textContent=p.text;o.addEventListener('click',e=>{if(e.target==o||e.target.closest('button'))o.remove()});document.body.appendChild(o)}
+function ixJogToggle(){ixJogOpen=!ixJogOpen;ixShow()}
+function ixShow(){const L=ixT();$('ixJogT').textContent=ixJogOpen?L.jogHide:L.jogShow;$('ixJogT').classList.toggle('on',ixJogOpen);$('ixJog').hidden=!ixJogOpen;$('ixSvg').style.display=ixJogOpen?'none':'';
+ $('ixShowB').textContent=L.show;$('ixStartT').textContent=L.start;jogPlace('index');ixForm()}
+// START: the checks the H4 would not make itself (C on; the spindle pause off), GCODE mode, the program uploaded as
+// indexing.ngc, then the check and the question of every program start (startSel), then the CNC screen (Resume, HOLD)
+async function ixStart(){const L=ixT(),say=t=>{$('ixMsg').textContent=t;$('ixMsg').classList.toggle('bad',!!t)};say('');
+ if(DEMO){say(L.demo);return}
+ if(st.running){say(L.busy);return}
+ if(!st.cActive){say(L.noC);return}
+ let c;try{const r=await fetch('/config');c=await r.json()}catch(e){say(L.noCfg);return}
+ const it=k=>(c.items.find(i=>i.k==k)||{}).v;if(it('gcPause')){say(L.pause);return}
+ ixCfgSg=ixSigns(!!it('xGcRev'),!!it('zGcRev'));const p=ixProgram(ixV,ixCfgSg);if(p.err){say(L.bad.replace('{f}',L.f[p.err]||p.err));return}
+ if(!st.gcodeMode){try{await post('/cmd?do=gcode')}catch(e){say(L.mode+e.message);return}
+  const t0=Date.now();while(!st.gcodeMode&&Date.now()-t0<3000)await new Promise(r=>setTimeout(r,150));if(!st.gcodeMode){say(L.mode+'-');return}}
+ const fd=new FormData();fd.append('file',new Blob([p.text],{type:'text/plain'}),'indexing.ngc');
+ try{await post('/upload',fd)}catch(e){say(e.message);return}
+ selected='indexing.ngc';drawn=parse(p.text,'indexing.ngc');listFiles();msg(L.sent);
+ await startSel();const t0=Date.now();while(!st.running&&Date.now()-t0<2500)await new Promise(r=>setTimeout(r,150));if(st.running)tab('control')}
+$('ixStart').addEventListener('click',ixStart);$('ixShowB').addEventListener('click',ixShowProgram);$('ixJogT').addEventListener('click',ixJogToggle);
 document.addEventListener('contextmenu',e=>{if(e.target.closest&&e.target.closest('button,label,.seg'))e.preventDefault()});
 window.ltReady=true;ltLang();
 if(DEMO)$('demoTag').hidden=false;
