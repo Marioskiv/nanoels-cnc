@@ -184,7 +184,7 @@ const bool WIFI_ENABLED = true; // web page on the controller: G-code files, sta
 #define SOFTWARE_VERSION 12
 // Version of this CNC fork's firmware: the app compares it with the newest "firmware-v..." release on GitHub.
 // Raise it with every firmware change that is released.
-#define FW_VERSION "1.67"
+#define FW_VERSION "1.68"
 
 // To be changed whenever a different PCB / encoder / stepper / ... design is used.
 #define HARDWARE_VERSION 4
@@ -3013,7 +3013,17 @@ bool cncProcessLine(const String& line, bool isSerial) {
   if (r == CNC_DWELL) {
     if (!cncDwell(dwell)) return false;
   } else if (r == CNC_PAUSE) {
-    if (!cncWaitResume(msg[0] ? msg : "Paused: ON to go on")) return false;  // M6: which tool; M0 / M1: why
+    const char* say = msg[0] ? msg : "Paused: ON to go on";  // M6: which tool; M0 / M1: why
+    // a Wrap program of the polar converter (router radial, it starts with "( Wrap G-code"): the new tool is touched
+    // off on X, the radius, not on Z (app 1.98)
+    char wrapSay[160];
+    const char* z = strstr(say, "touch off Z");
+    if (z != NULL && gcodeProgramData != NULL && strncmp(gcodeProgramData, "( Wrap G-code", 13) == 0) {
+      snprintf(wrapSay, sizeof(wrapSay), "%.*stouch off X (the radius) on a measured diameter%s", (int)(z - say), say,
+               z + strlen("touch off Z"));
+      say = wrapSay;
+    }
+    if (!cncWaitResume(say)) return false;
   } else if (r == CNC_END) {
     gcodeProgramCharIndex = gcodeProgramSize; // a stored program stops reading here
     setIsOnFromTask(false);

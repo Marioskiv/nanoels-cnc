@@ -192,6 +192,9 @@ bool gcRevX = false, gcRevZ = false;
 int gcSign(Axis* a) { return (a == &x && gcRevX) || (a == &z && gcRevZ) ? -1 : 1; }
 
 void cSpinAngleKnown() {}  // cspin.ino (firmware 1.63): C's angle is exact again after Home All
+// h4.ino: the stored program GCODE runs (firmware 1.68: an Indexing program of the app needs no Home All)
+const char* volatile gcodeProgramData = "";
+volatile int gcodeProgramSize = 0;
 #include "../homing.ino"
 
 // ------------------------------------------------------------------ scenarios
@@ -259,6 +262,23 @@ int main() {
   //    the axes at HOME; no limit fault from the bounce; programs may start afterwards.
   machine();
   check(cncStartRefusal() != NULL && !strcmp(cncStartRefusal(), "Home All first"), "before homing: Home All first");
+  // firmware 1.68: the app's Indexing programs move from where the tool stands (G91): no Home All; not if one
+  // holds a machine position, nor any other program
+  {
+    const char* ix = "(NanoEls H4 Indexing, app 1.98: marks)\nG21 G91 G94 G8\nG0 C10\nG1 X-1 F50\nM2\n";
+    const char* ix53 = "(NanoEls H4 Indexing, app 1.98: marks)\nG21 G91\ng53 G0 Z0\nM2\n";
+    const char* ix28 = "(NanoEls H4 Indexing)\nG21 G91\nG28\nM2\n";
+    const char* cam = "(Polar)\nG21 G90\nG0 X10 C0\nM2\n";
+    gcodeProgramData = ix; gcodeProgramSize = strlen(ix);
+    check(cncStartRefusal() == NULL, "Indexing program: starts without Home All");
+    gcodeProgramData = ix53; gcodeProgramSize = strlen(ix53);
+    check(cncStartRefusal() != NULL && !strcmp(cncStartRefusal(), "Home All first"), "Indexing program with G53: Home All first");
+    gcodeProgramData = ix28; gcodeProgramSize = strlen(ix28);
+    check(cncStartRefusal() != NULL && !strcmp(cncStartRefusal(), "Home All first"), "Indexing program with G28: Home All first");
+    gcodeProgramData = cam; gcodeProgramSize = strlen(cam);
+    check(cncStartRefusal() != NULL && !strcmp(cncStartRefusal(), "Home All first"), "other program: Home All first");
+    gcodeProgramData = ""; gcodeProgramSize = 0;
+  }
   homingRun();
   expectHomed(x, swX, HOME_X_OFFSET, HOME_X_HOME, "NO switches, X");
   expectHomed(z, swZ, HOME_Z_OFFSET, HOME_Z_HOME, "NO switches, Z");

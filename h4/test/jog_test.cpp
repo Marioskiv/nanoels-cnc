@@ -69,6 +69,7 @@ char cncLastError[100] = "";
 bool homingActive = false, homingRequest = false;
 static const char* startRefusal = NULL;  // e.g. not homed
 const char* cncStartRefusal() { return startRefusal; }
+const char* cncStartRefusalFor(const char*, int) { return startRefusal; }  // homing.ino 1.68: Grbl and the jog pass no program
 static bool cncStopRequest = false;
 static bool programRunning = false;      // a file program (isOn without a Grbl session)
 bool cncBusy() { return cnc_st_busy() || cnc_plan_blocks_used() > 0 || cncStopRequest || programRunning; }
