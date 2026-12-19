@@ -270,6 +270,7 @@ already at R) are not compared (`lcnc_compare.py`).
 | coordinates | G54 (= the H4's own zero, X0 / Z0 keys), G55, G56, G57, G58, G59, G59.1, G59.2, G59.3 |
 | offsets | G10 L2 P, G10 L20 P, G92, G92.1, G92.2, G92.3, G28 / G28.1, G30 / G30.1, G53 (machine coordinates) |
 | tool | G43.1 Z, G49; G43 H accepted with a note (no tool table yet: touch off Z); T selects, M6 stops the spindle and pauses with "tool change: put in tool T.., touch off Z, then ON / Resume"; M61 Q sets the tool without a change |
+| messages | `(MSG, text)` (LinuxCNC's operator message, firmware 1.69): said at the next pause, once: at M6 in place of "touch off Z" ("tool change: put in tool T2, then: text; ON / Resume"), at M0 / M1 / M60 after the reason. The Polar CNC post (2.28) writes there what to touch off with the new cutter and the value. A Wrap program without messages says at M6: X (the radius) on a measured diameter and Z with the tool side on the free end, + the tool radius. Other comments are ignored |
 | path | G61 and G64 [P Q] (start: G64): the path goes through every programmed point, corners are not rounded; G61.1: exact stop, every move ends at rest (an arc is one move) |
 | overrides | M48 (start) and M50 / M50 P1: feed and rapid overrides apply; M49 and M50 P0: they do not, the moves run at the programmed feed and full rapid speed (as LinuxCNC, whose feed override switch covers rapids too); M2 / M30 turn them on again |
 | spindle, coolant | M3, M4, M5, S, M7, M8, M9 (also M7 M8 on one line, as Grbl): the H4 does not switch a spindle motor or coolant, so the state is kept and shown (screen, web page, Grbl `$G`) and a pause or note tells the operator what to switch by hand; M2 / M30 stop both. Since firmware 1.24 an M3 / M4 that starts (or reverses) the spindle **pauses** the program: switch the spindle / router on by hand, then Resume (setting *M3 / M4 pause*, on; not used when the spindle encoder already pauses the program). With it, M3 / M4 and a move on one line are refused, as M6 and a move (the move would come first, with the router still off) |
@@ -301,7 +302,15 @@ in degrees, so the corner tolerance of C at a radius r is r x 0.01 x pi / 180 mm
 0.019 mm at r = 110 mm, less nearer the centre; X and Z keep 0.01 mm. The run-time test checks the bound on
 every program (`cnc_junctions --check`). G61.1 avoids the jumps completely (every move from rest to rest).
 
-**Posts.** Milling for polar / wrap work: any 3-axis post (Grbl, LinuxCNC, Fanuc) through the polar converter.
+**Posts.** Milling for polar / wrap work: in FreeCAD the Polar CNC addon's post **polar_linuxcnc** (Machining type
+sets it, for Polar and Wrap: it writes X C Z, G93, the park and the touch-off message before every M6); from other CAM,
+any 3-axis post (Grbl, LinuxCNC, Fanuc) through the polar converter's web page.
+
+**Zeros** (as on a turn-mill lathe with live tools). After Home All, X0 is the chuck axis. Face (polar), with every
+tool: touch off Z with the tool end on the stock top, with the value of the program's first lines; X needs none.
+Wrap (router radial), with every tool: X with the tool end on a measured diameter (X = the radius), and Z with the
+**side** of the tool on the free end of the stock: Z = the end + the tool radius, because the program's Z is the tool
+centre (Haas sets radial live tools the same way).
 Turning straight on the H4: a LinuxCNC lathe post (G7, G18, U/W retracts are read).
 
 ### USB protocol

@@ -38,11 +38,11 @@ static void setup(bool cActive, int32_t backlashX) {
 static int run(const char* line, char* msg) {
   float dwell = 0;
   static uint32_t lineNo = 0;  // every call a new line (a cycle continues only on the same line)
-  return cnc_gc_line(line, ++lineNo, msg, 128, &dwell);
+  return cnc_gc_line(line, ++lineNo, msg, 320, &dwell);
 }
 
 static void expect(const char* line, int want, const char* msgPart = NULL) {
-  char msg[128];
+  char msg[320];
   int r = run(line, msg);
   checks++;
   if (r != want || (msgPart && !strstr(msg, msgPart))) {
@@ -453,6 +453,35 @@ int main() {
     expect("G0 C100000", CNC_OK);  // C has no limits here
     expect("G0 X100 Z10", CNC_OK);  // exactly on the limits
     expectPos(100 * 1200, 10 * 400, toSteps100k(), "on the limits");
+  }
+
+  {  // an operator message (MSG, ...) before a tool change or a stop is said there, once (firmware 1.69)
+    setup(true, 0);
+    cnc_gc_comment(" Wrap G-code - an ordinary comment ");
+    expect("T4 M6", CNC_PAUSE, "put in tool T4, touch off Z, then ON / Resume");
+    const char* wrapMsg = " MSG, T4 D6.000: touch off X on a measured diameter with the tool end: X = diameter/2. Touch "
+                          "off Z on the stock end with the tool side: Z 64.000 = 61.000 + radius 3.000 ";
+    cnc_gc_comment(wrapMsg);
+    checks++;
+    if (strncmp(cnc_gc_pending_msg(), "T4 D6.000:", 10) != 0) { printf("FAIL the message is kept: \"%s\"\n", cnc_gc_pending_msg()); failures++; }
+    expect("M6 T4", CNC_PAUSE, "tool change: put in tool T4, then: T4 D6.000: touch off X on a measured diameter");
+    cnc_gc_comment(wrapMsg);  // the whole message, to its end
+    expect("M6 T4", CNC_PAUSE, "Z 64.000 = 61.000 + radius 3.000; ON / Resume");
+    expect("M6 T5", CNC_PAUSE, "put in tool T5, touch off Z, then ON / Resume");  // said once only
+    cnc_gc_comment("msg,check the clamp\r");
+    expect("M0", CNC_PAUSE, "program stop (M0): check the clamp; ON / Resume goes on");
+    expect("M0", CNC_PAUSE, "program stop (M0): ON / Resume goes on");
+    cnc_gc_comment("MSG, left from a stopped program");
+    cnc_gc_reset_modes();  // a new program starts
+    expect("M6 T6", CNC_PAUSE, "put in tool T6, touch off Z, then ON / Resume");
+    char longMsg[400];
+    memset(longMsg, 'a', sizeof(longMsg));
+    memcpy(longMsg, "MSG,", 4);
+    longMsg[sizeof(longMsg) - 1] = '\0';
+    cnc_gc_comment(longMsg);
+    checks++;
+    if (strlen(cnc_gc_pending_msg()) != CNC_GC_MSG_MAX - 1) { printf("FAIL a long message is cut\n"); failures++; }
+    expect("M6 T7", CNC_PAUSE, "put in tool T7, then: aaaa");
   }
 
   printf("parse: %d checks, %d failures\n", checks, failures);

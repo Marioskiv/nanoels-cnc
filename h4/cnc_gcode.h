@@ -57,6 +57,13 @@ void cnc_gc_set_machine(const cnc_machine_t* m);  // as cnc_gc_init, but the mod
 void cnc_gc_sync(const int32_t pos[CNC_N_AXIS], const int32_t machineOffset[CNC_N_AXIS], const bool lastNeg[CNC_N_AXIS]);
 void cnc_gc_reset_modes();           // G1 G17 G90 G94 G21 G54 ..., start of a program
 int cnc_gc_line(const char* line, uint32_t lineNo, char* msg, int msgLen, float* dwell);
+// A comment of the program, its text without the parentheses (firmware 1.69). "(MSG, text)" (LinuxCNC: an operator
+// message) is kept and said at the next pause for the operator: at a tool change (M6) in place of "touch off Z" (the
+// CAM post writes there what to touch off with the new cutter, and the value), at M0 / M1 after the reason.
+// Other comments are ignored. Messages longer than CNC_GC_MSG_MAX - 1 characters are cut.
+#define CNC_GC_MSG_MAX 192
+void cnc_gc_comment(const char* text);
+const char* cnc_gc_pending_msg();    // "" when none
 bool cnc_gc_inverse_time();          // G93 active
 bool cnc_gc_last_neg(int axis);
 // Backlash not taken up (tool - motor position, steps): after cnc_gc_sync(), a take-up that a STOP cut short is set
