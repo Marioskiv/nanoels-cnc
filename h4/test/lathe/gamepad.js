@@ -44,15 +44,17 @@ const { chromium } = require('playwright');
  await p.waitForTimeout(1800);r=await reqs();ok(/\/jog\?x=0\.0&z=(399\.\d|400\.0)/.test(r),'right stick moves Z when set so');
  await press(4,false);await p.evaluate(()=>{FP.axes=[0,0,0,0]});await p.waitForTimeout(400);ok(/\/jog\?x=0\.0&z=0\.0&c=0\.0/.test(await reqs()),'release: stop sent');
  // a stick let go (safety still held) stops at once, never smoothed: the next request is speed 0
- await press(4,true);await p.evaluate(()=>{FP.axes=[0,0,0,1]});await p.waitForTimeout(1200);await reqs();
- await p.evaluate(()=>{FP.axes=[0,0,0,0]});await p.waitForTimeout(150);r=await reqs();
+ // (the request list is emptied and the stick moved in one step of the page: a loop tick between the two would send
+ // the old speed and read as the first request after the change - the cause of a failure on GitHub, 2026-12-19)
+ await press(4,true);await p.evaluate(()=>{FP.axes=[0,0,0,1]});await p.waitForTimeout(1200);
+ await p.evaluate(()=>{REQ.length=0;FP.axes=[0,0,0,0]});await p.waitForTimeout(150);r=await reqs();
  ok(/^\/jog\?x=0\.0&z=0\.0&c=0\.0/.test((r.match(/\/jog\S*/)||[''])[0]),'stick let go: the very next request stops '+r.slice(0,80));
  // a reversal goes through 0 at once (no smoothed run on in the old direction)
- await p.evaluate(()=>{FP.axes=[0,0,0,1]});await p.waitForTimeout(1200);await reqs();await p.evaluate(()=>{FP.axes=[0,0,0,-1]});await p.waitForTimeout(150);r=await reqs();
+ await p.evaluate(()=>{FP.axes=[0,0,0,1]});await p.waitForTimeout(1200);await p.evaluate(()=>{REQ.length=0;FP.axes=[0,0,0,-1]});await p.waitForTimeout(150);r=await reqs();
  ok(/^\/jog\?x=0\.0&z=-/.test((r.match(/\/jog\S*/)||[''])[0]),'reversal: the next request is already the other way '+r.slice(0,80));
  // Smoothing 0: the speed follows the stick at once, as before 1.80
  await p.evaluate(()=>{$('gpSM').value='0';$('gpSM').dispatchEvent(new Event('change'));FP.axes=[0,0,0,0]});await p.waitForTimeout(400);await reqs();
- await p.evaluate(()=>{FP.axes=[0,0,0,1]});await p.waitForTimeout(150);r=await reqs();ok(/^\/jog\?x=0\.0&z=400\.0/.test((r.match(/\/jog\S*/)||[''])[0]),'Smoothing 0: full speed at once '+r.slice(0,60));
+ await p.evaluate(()=>{REQ.length=0;FP.axes=[0,0,0,1]});await p.waitForTimeout(150);r=await reqs();ok(/^\/jog\?x=0\.0&z=400\.0/.test((r.match(/\/jog\S*/)||[''])[0]),'Smoothing 0: full speed at once '+r.slice(0,60));
  await p.evaluate(()=>{$('gpSM').value='50';$('gpSM').dispatchEvent(new Event('change'));FP.axes=[0,0,0,0]});await press(4,false);await p.waitForTimeout(400);await reqs();
  // hysteresis (right stick, dead zone 45 %): starts beyond 45 %, keeps moving at 43 %, stops below 42 %
  await press(4,true);await p.evaluate(()=>{FP.axes=[0,0,0,0.46]});await p.waitForTimeout(300);r=await reqs();ok(/z=[1-9]/.test(r),'46 %: moves '+r.slice(0,60));
