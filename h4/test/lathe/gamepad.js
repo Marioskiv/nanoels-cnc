@@ -90,6 +90,16 @@ const { chromium } = require('playwright');
  ok(r.join()=='-20%,true,100%,-','app reading shown, "-" without a pad '+r);
  // Defaults brings the layout back
  await p.evaluate(()=>gpDefaults());r=await p.evaluate(()=>[gp.map.cross,gp.sl,gp.sr]);ok(r[0]===undefined,'defaults: Cross does nothing again '+r);ok(r[1]=='z'&&r[2]=='x','sticks back');
+ // app 2.00: C's speed shown and set in degrees / s and chuck turns per minute (jog 400 mm/min, fast 1000)
+ const cs=()=>p.evaluate(()=>[gp.c,$('gpC').value,$('gpCd').value,$('gpCr').value,$('gpCfd').textContent,$('gpCfr').textContent].map(String).join('|'));
+ r=await cs();ok(r=='6|6|40|6.67|100|16.67','factor 6: 40 deg/s, 6.67 rpm, fast 100 deg/s '+r);
+ await p.evaluate(()=>{$('gpCd').value='120';$('gpCd').dispatchEvent(new Event('input'))});r=await cs();
+ ok(r=='18|18|120|20|300|50','120 deg/s typed: factor 18, 20 rpm, fast 300 deg/s = 50 rpm '+r);
+ ok(await p.evaluate(()=>JSON.parse(localStorage.getItem('h4gamepad')).c==18),'the factor from deg/s is saved');
+ await p.evaluate(()=>{$('gpCr').value='10';$('gpCr').dispatchEvent(new Event('input'))});r=await cs();ok(r=='9|9|60|10|150|25','10 rpm typed: factor 9, 60 deg/s '+r);
+ await p.evaluate(()=>{$('gpC').value='6';$('gpC').dispatchEvent(new Event('change'))});r=await cs();ok(r=='6|6|40|6.67|100|16.67','factor 6 typed: back to 40 deg/s '+r);
+ await p.evaluate(()=>{$('gpN').value='600';$('gpN').dispatchEvent(new Event('change'))});r=await cs();ok(r.split('|')[2]=='60','jog speed 600: C 60 deg/s '+r);
+ await p.evaluate(()=>{$('gpN').value='400';$('gpN').dispatchEvent(new Event('change'))});
  await b.close();
  const all=fails.concat(errs.map(e=>'page error: '+e));all.forEach(f=>console.log('FAIL',f));
  console.log('gamepad: '+n+' checks, '+all.length+' failures');process.exit(all.length?1:0)})();

@@ -363,6 +363,9 @@ button.ddb.on{border-color:var(--or)}button.ddb.on>i{transform:rotate(180deg)}bu
 <div class="fr"><label for="gpN">Jog speed (mm/min)</label><input type="number" id="gpN" step="any"></div>
 <div class="fr"><label for="gpF">Fast jog speed (mm/min)</label><input type="number" id="gpF" step="any"></div>
 <div class="fr"><label for="gpC">C speed = speed x</label><input type="number" id="gpC" step="any"></div>
+<div class="fr"><label for="gpCd">C speed (°/s)</label><input type="number" id="gpCd" step="any" min="0"></div>
+<div class="fr"><label for="gpCr">C speed (chuck turns per minute)</label><input type="number" id="gpCr" step="any" min="0"></div>
+<div class="small"><span>Fast (R1)</span>: <span id="gpCfd"></span> °/s = <span id="gpCfr"></span> <span>turns / min</span></div>
 <div class="fr"><label for="gpSL">Left stick, left / right</label><select id="gpSL"><option value="z">Z</option><option value="x">X</option><option value="">Nothing</option></select></div>
 <div class="fr"><label for="gpSR">Right stick, up / down</label><select id="gpSR"><option value="x">X</option><option value="z">Z</option><option value="">Nothing</option></select></div>
 <div class="fr chk"><label for="gpIZ">Reverse Z</label><input type="checkbox" id="gpIZ"></div><div class="fr chk"><label for="gpIX">Reverse X</label><input type="checkbox" id="gpIX"></div>
@@ -1112,7 +1115,7 @@ const I18N={'Before you start':'Πριν ξεκινήσεις','Advanced setting
  // gamepad page
  'No gamepad.':'Χωρίς χειριστήριο.','No gamepad: connect it, then press a button.':'Χωρίς χειριστήριο: σύνδεσέ το και πάτα ένα κουμπί.','No gamepad. Connect it, press a button (Chrome: see i).':'Χωρίς χειριστήριο. Σύνδεσέ το, πάτα ένα κουμπί (Chrome: δες i).',
  'No gamepad: connect it by Bluetooth (Share + PS to pair), then press a button.':'Χωρίς χειριστήριο: σύνδεσέ το με Bluetooth (Share + PS για ζεύξη) και πάτα ένα κουμπί.',
- 'Jog speed (mm/min)':'Ταχύτητα jog (mm/min)','Fast jog speed (mm/min)':'Γρήγορη ταχύτητα jog (mm/min)','C speed = speed x':'Ταχύτητα C = ταχύτητα ×','Left stick, left / right':'Αριστερός μοχλός, αριστερά / δεξιά',
+ 'Jog speed (mm/min)':'Ταχύτητα jog (mm/min)','Fast jog speed (mm/min)':'Γρήγορη ταχύτητα jog (mm/min)','C speed = speed x':'Ταχύτητα C = ταχύτητα ×','C speed (°/s)':'Ταχύτητα C (°/s)','C speed (chuck turns per minute)':'Ταχύτητα C (στροφές τσοκ / λεπτό)','Fast (R1)':'Γρήγορα (R1)','turns / min':'στροφές / λεπτό','Left stick, left / right':'Αριστερός μοχλός, αριστερά / δεξιά',
  'Right stick, up / down':'Δεξιός μοχλός, πάνω / κάτω','Nothing':'Τίποτα','Reverse Z':'Ανάποδα Z','Reverse X':'Ανάποδα X','Reverse C':'Ανάποδα C','Left stick dead zone (%)':'Νεκρή ζώνη αριστερού μοχλού (%)','Right stick dead zone (%)':'Νεκρή ζώνη δεξιού μοχλού (%)','L2 / R2 dead zone (%)':'Νεκρή ζώνη L2 / R2 (%)',
  'Where the sticks and triggers are now. Grey = dead zone (nothing moves there); green = this would move. Raise the dead zone until a released stick stays in the grey.':'Πού βρίσκονται τώρα οι μοχλοί και οι σκανδάλες. Γκρι = νεκρή ζώνη (εκεί δεν κινείται τίποτα)· πράσινο = εδώ θα κινούσε. Μεγάλωσε τη νεκρή ζώνη ώσπου ο ελεύθερος μοχλός να μένει στο γκρι.',
  'Each button: what it does alone, and what it does while the safety button (Hold to move) is held.':'Κάθε κουμπί: τι κάνει μόνο του, και τι κάνει όσο κρατάς το κουμπί ασφαλείας («Κράτα για κίνηση»).',
@@ -1254,7 +1257,19 @@ const GPF={gpN:'n',gpF:'f',gpC:'c',gpIX:'ix',gpIZ:'iz',gpIC:'ic',gpSL:'sl',gpSR:
 for(const id in GPF){const el=$(id),k=GPF[id];if(el.type=='checkbox')el.checked=!!gp[k];else el.value=gp[k];
  el.addEventListener('change',()=>{const v=parseFloat(el.value);
   gp[k]=el.type=='checkbox'?el.checked:el.tagName=='SELECT'?el.value:GPDZ.includes(k)?(isNaN(v)?GPD[k]:Math.min(90,Math.max(0,Math.round(v)))):(v||GPD[k]);
-  if(GPDZ.includes(k))el.value=gp[k];gpSave()})}
+  if(GPDZ.includes(k))el.value=gp[k];gpSave();gpCShow()})}
+// app 2.00 (Marios: "next to the 6 write the speed, 20 rpm; when I change the degrees per second, apply that speed"): C's
+// speed with the gamepad, from the factor (C = jog speed x factor, in degrees / min): in degrees / s and chuck turns per
+// minute, at the jog speed and the fast one (R1). Typing degrees / s or turns sets the factor.
+const gpR=(v,d)=>{const m=Math.pow(10,d);return Math.round(v*m)/m};
+function gpCShow(skip){const n=+gp.n||GPD.n,f=+gp.f||GPD.f,c=+gp.c||GPD.c,ds=n*c/60,dsF=f*c/60;
+ if(skip!='gpC')$('gpC').value=gp.c;if(skip!='gpCd')$('gpCd').value=gpR(ds,1);if(skip!='gpCr')$('gpCr').value=gpR(ds/6,2);
+ $('gpCfd').textContent=gpR(dsF,1);$('gpCfr').textContent=gpR(dsF/6,2)}
+function gpCFrom(id,degPerS){const n=+gp.n||GPD.n;if(!(degPerS>0))return;gp.c=gpR(degPerS*60/n,4);gpSave();gpCShow(id)}
+$('gpCd').addEventListener('input',()=>gpCFrom('gpCd',parseFloat($('gpCd').value)));
+$('gpCr').addEventListener('input',()=>gpCFrom('gpCr',parseFloat($('gpCr').value)*6));
+['gpCd','gpCr'].forEach(id=>$(id).addEventListener('change',()=>gpCShow()));
+gpCShow();
 // where the sticks and triggers are, with each dead zone (the app's own reading in the app, the browser's here)
 const GPAX=[['Left stick, left / right','dl',1],['Right stick, up / down','dr',1],['L2','dt',0],['R2','dt',0]];
 function gpShowAxes(v){const e=$('gpAx');if(!e||e.offsetParent===null)return;
