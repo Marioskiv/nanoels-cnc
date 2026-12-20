@@ -249,6 +249,46 @@ def run_checks(ixdir, samples):
         rows, m0, s0, s1 = run_program("ix_" + name + ".ngc", text, router)
         check(len(rows) > 100, "%s: %d ms recorded" % (name, len(rows)))
         analyse(name, info, rows, m0, s0, s1, k, bl)
+    chuck_follow_checks(k)
+
+
+def chuck_follow_checks(k):
+    """Firmware 1.71 (cwatch.ino, work plan C8 step 1): the chuck's encoder against C's steps, shown in /status "cw".
+    The chuck turned by C through its belt (/spindle?cfollow): C's moves are followed, no event. The chuck stands while
+    C moves (a stall, a belt off): an event, written to the lasting log. Reset counts from zero."""
+    spt = round(abs(k["C"]) * 360)
+    T.ctl("/spindle", rpm=0)
+    T.ctl("/spindle", cfollow=spt)
+    mdi_wait("G90 G0 C0")
+    T.post("/cmd", **{"do": "cwreset"})
+    time.sleep(0.3)
+    for line in ("G91 G0 C360", "G0 C-90", "G1 C45 F3600", "G0 C-315", "G90"):
+        mdi_wait(line)
+    time.sleep(0.3)
+    cw = T.status().get("cw", {})
+    check(cw.get("on") == 1 and cw.get("ev") == 0 and abs(cw.get("d", 99)) <= cw.get("tol", 0) and cw.get("w", 99) < cw.get("tol", 0),
+          "chuck follows C (belt): C 360 / -90 / 45 / -315 deg, no event, difference %s (largest %s, allowed %s)"
+          % (cw.get("d"), cw.get("w"), cw.get("tol")))
+    # the chuck stands while C moves: an event, in the lasting log
+    T.ctl("/spindle", cfollow=0)
+    T.ctl("/spindle", rpm=0)
+    mdi_wait("G91 G0 C30")
+    mdi_wait("G90")
+    time.sleep(1.5)
+    cw = T.status().get("cw", {})
+    ev = T.http(T.B + "/events")[1]
+    check(cw.get("ev", 0) >= 1 and "did not follow C" in ev,
+          "chuck stands while C turns 30 deg: %s event(s), last %s deg, in the lasting log %s" % (cw.get("ev"), cw.get("last"), "did not follow C" in ev))
+    T.post("/cmd", **{"do": "cwreset"})
+    time.sleep(0.3)
+    cw = T.status().get("cw", {})
+    check(cw.get("ev") == 0 and cw.get("w") == 0, "chuck watch reset: %s events, largest %s" % (cw.get("ev"), cw.get("w")))
+    # not watched in a lathe mode (the spindle motor turns the chuck there, C stands)
+    T.http(T.B + "/lathe?mode=0", "POST", b"")
+    time.sleep(0.5)
+    s = T.status()
+    check(s.get("cw", {}).get("on") == 0 and not s.get("gcodeMode"),
+          "chuck watch off in a lathe mode (%s, gcodeMode %s)" % (s.get("cw"), s.get("gcodeMode")))
 
 
 if __name__ == "__main__":

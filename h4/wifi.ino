@@ -375,6 +375,7 @@ String statusJson() {
       (mode != MODE_GCODE && !isOn && (z.pendingPos != 0 || x.pendingPos != 0));
   json += ",\"jog\":" + String(jogging ? 1 : 0);
   json += ",\"cs\":" + cSpinJson();  // 1.63: C as the spindle in the lathe modes (cspin.ino)
+  json += ",\"cw\":" + cWatchJson();  // 1.71: does the chuck follow C (cwatch.ino)
   json += ",\"mdi\":" + String(gcodeProgramData == mdiProgram && cncRunActive() ? 1 : 0);
   json += ",\"in\":" + String((int)inRaw);
   json += ",\"act\":[" + String(inHomeX ? 1 : 0) + "," + String(inHomeZ ? 1 : 0) + "," + String(inAlarm ? 1 : 0) + "]";
@@ -697,6 +698,10 @@ void handleCommand() {
     }
     cncUserHold = true;
     server.send(200, "text/plain", "Pausing");
+  } else if (what == "cwreset") {
+    // 1.71: the chuck-follows-C watch counts from zero (cwatch.ino)
+    cWatchResetAsk = true;
+    server.send(200, "text/plain", "Chuck watch reset");
   } else if (what == "chuckzero") {
     // the app's chuck angle 0 here: display only, any time (the lathe modes do not use it); saved as the H4's positions are
     chuckAngleZero = spindlePosGlobal;
@@ -1640,6 +1645,7 @@ void taskWifi(void* param) {
     server.handleClient();
     grblTcpLoop(); // Grbl senders on TCP port 23 (grbl.ino)
     wsLoop(); // the app's lasting link (wslink.ino)
+    cWatchLog(); // the chuck did not follow C: to the lasting log (cwatch.ino, 1.71)
     discoveryLoop(); // the app looking for the H4
     if (heldKey != 0 && millis() - heldKeyMs > HELD_KEY_TIMEOUT_MS) releaseHeldKey(); // fail-safe
     if ((appKeyZ || appKeyX) && millis() - appKeyMs > HELD_KEY_TIMEOUT_MS) appKeysRelease(); // the app's jog: no news for 0.5 s
