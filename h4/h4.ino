@@ -1575,15 +1575,25 @@ void appJogRun(Axis* a) {
     long s = labs(appJogSpeed[i]);
     if (s == 0) break;
     a->speedMax = max(1L, min(s, long(a->speedManualMove)));
-    long ahead = max(1L, a->speedMax / 20);  // 50 ms of motion queued: smooth, and it stops soon after the app lets go
+    // at most 50 ms of motion queued (topped up when half of it is left): smooth, and little to stop after the app lets go
+    long ahead = max(2L, a->speedMax / 20);
     long posCopy = a->pos + a->pendingPos;
-    long delta = jogClampToStops(a, posCopy, sign * ahead);  // the stops as the keys (1.61)
-    delta = cncClampJog(a, posCopy, delta);                    // soft limits, not further into a pressed home switch
+    long delta = jogClampToStops(a, posCopy, sign * max(1L, ahead - labs(a->pendingPos)));  // the stops as the keys (1.61)
+    delta = cncClampJog(a, posCopy, delta);  // soft limits, not further into a pressed home switch
     if (delta == 0 || !stepToContinuous(a, posCopy + delta)) break;
-    while (labs(a->pendingPos) > ahead && appJogWanted(a, sign)) taskYIELD();
+    while (labs(a->pendingPos) > ahead / 2 && appJogWanted(a, sign)) taskYIELD();
   } while (appJogWanted(a, sign));
-  // brake what is still queued (at most 50 ms of motion) and stand
-  a->continuous = false;
+  // stop: keep of what is queued only what braking from the present speed needs, brake, and stand
+  if (xSemaphoreTake(a->mutex, 10) == pdTRUE) {
+    float v = a->speed, vs = a->speedStart;
+    long brake = v > vs ? long((v * v - vs * vs) / (2.0f * max(1L, a->acceleration))) + 1 : 1;
+    if (a->pendingPos > brake) a->pendingPos = brake;
+    else if (a->pendingPos < -brake) a->pendingPos = -brake;
+    a->continuous = false;
+    xSemaphoreGive(a->mutex);
+  } else {
+    a->continuous = false;
+  }
   waitForPendingPos0(a);
   a->movingManually = false;
   stepperEnable(a, false);
