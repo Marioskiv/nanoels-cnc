@@ -275,8 +275,13 @@ def c_spindle_checks():
     turns = (snap3["spindleCounts"] - snap0["spindleCounts"]) / COUNTS
     dz = abs(m3["Z"] - m0["Z"]) / T.SPM["Z"]
     st = T.status()
-    check(turns > 1.0 and abs(dz - turns * 1.0) < 0.02 * turns + 0.02,
-          "the gearbox followed the chuck turned by C: %.3f turns, Z %.3f mm (1 mm per turn)" % (turns, dz))
+    # Z is read from its motor's steps: when Z had last moved the other way (one step back at the start is enough, as
+    # the PC's timing has it), the motor also takes up Z's backlash first - right, and the H4 counts Z without it (as
+    # the gearbox check 1 above allows). Seen on GitHub 2026-12-20: 1.698 turns, Z 2.348 mm = 1.698 + 0.650 backlash.
+    bl = T.BACKLASH["Z"] / T.SPM["Z"]
+    tol = 0.02 * turns + 0.02
+    check(turns > 1.0 and (abs(dz - turns * 1.0) < tol or abs(dz - bl - turns * 1.0) < tol),
+          "the gearbox followed the chuck turned by C: %.3f turns, Z %.3f mm (1 mm per turn, + %.2f backlash if taken up)" % (turns, dz, bl))
     check(st["cs"]["on"] == 0 and st["cs"]["lost"] == 1 and T.sim()["ledcHz"] == 0 and "other way" not in st["cs"]["note"],
           "C STOP: down to a stop, no more pulses, C's angle marked not exact (lost %s), note '%s'" % (st["cs"]["lost"], st["cs"]["note"]))
     # STOP of the app stops C too; the H4 at OFF after it
