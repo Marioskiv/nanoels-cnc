@@ -184,7 +184,7 @@ const bool WIFI_ENABLED = true; // web page on the controller: G-code files, sta
 #define SOFTWARE_VERSION 12
 // Version of this CNC fork's firmware: the app compares it with the newest "firmware-v..." release on GitHub.
 // Raise it with every firmware change that is released.
-#define FW_VERSION "1.71"
+#define FW_VERSION "1.72"
 
 // To be changed whenever a different PCB / encoder / stepper / ... design is used.
 #define HARDWARE_VERSION 4
@@ -1532,73 +1532,13 @@ void appStepMove(Axis* a) {
   a->speedMax = LONG_MAX;
 }
 
-// Firmware 1.70: the app's held jog (Cont, the gamepad) in a lathe mode with the H4 OFF is a speed per axis, as in GCODE
-// mode, and no longer an arrow key held for the app (Marios's H4, 2026-12-20: "in the lathe the gamepad is bad, the axes
-// do not answer right, and when I let go of the buttons and L1 it goes on moving"). The held arrow went through the one
-// key slot of the keypad task: when the app let go, its speed was taken away at once while the arrow was still held, so
-// the axis made one more piece of the H4's own step (1 mm) at 60 % of its maximum speed; and a release that found the
-// slot busy for 3 s was dropped, so the arrow stayed held and the axis ran to its stop. Now wifi.ino sets the wanted
-// speed (steps / s, in the H4's direction, 0 = stop) and the time of the request; the axis's own move task runs it in
-// pieces of 50 ms of motion while it is wanted, and stops when it is 0, or when no request came for APP_JOG_TIMEOUT_MS
-// (the app gone). Stops and soft limits as the keys. While the H4 is ON the app's jog stays the held arrow (it may follow
-// the spindle).
-#define APP_JOG_TIMEOUT_MS 300
-volatile long appJogSpeed[2] = {0, 0};  // [0] X, [1] Z: steps / s, + / - in the H4's direction, 0 none
-volatile unsigned long appJogMs[2] = {0, 0};
-
-bool appJogWanted(Axis* a, int sign) {
-  int i = appAxisIndex(a);
-  if (i < 0 || i > 1) return false;
-  long v = appJogSpeed[i];
-  if (v == 0 || (v > 0 ? 1 : -1) != sign) return false;
-  if (millis() - appJogMs[i] > APP_JOG_TIMEOUT_MS) {
-    appJogSpeed[i] = 0;  // no news from the app: stop
-    return false;
-  }
-  return !isOn && mode != MODE_GCODE && emergencyStop == ESTOP_NONE && !motionBlocked() &&
-      !(spindlePosSync != 0 && a == getPitchAxis());
-}
-
-// run by the axis's move task while the app wants this axis to move
-void appJogRun(Axis* a) {
-  int i = appAxisIndex(a);
-  long v = appJogSpeed[i];
-  int sign = v > 0 ? 1 : -1;
-  if (v == 0 || !appJogWanted(a, sign)) {
-    if (appJogSpeed[i] == v) appJogSpeed[i] = 0;  // not now (ON, SYN, a limit, too old): the arrows and the wheel go on
-    taskYIELD();
-    return;
-  }
-  a->movingManually = true;
-  stepperEnable(a, true);
-  do {
-    long s = labs(appJogSpeed[i]);
-    if (s == 0) break;
-    a->speedMax = max(1L, min(s, long(a->speedManualMove)));
-    // at most 50 ms of motion queued (topped up when half of it is left): smooth, and little to stop after the app lets go
-    long ahead = max(2L, a->speedMax / 20);
-    long posCopy = a->pos + a->pendingPos;
-    long delta = jogClampToStops(a, posCopy, sign * max(1L, ahead - labs(a->pendingPos)));  // the stops as the keys (1.61)
-    delta = cncClampJog(a, posCopy, delta);  // soft limits, not further into a pressed home switch
-    if (delta == 0 || !stepToContinuous(a, posCopy + delta)) break;
-    while (labs(a->pendingPos) > ahead / 2 && appJogWanted(a, sign)) taskYIELD();
-  } while (appJogWanted(a, sign));
-  // stop: keep of what is queued only what braking from the present speed needs, brake, and stand
-  if (xSemaphoreTake(a->mutex, 10) == pdTRUE) {
-    float v = a->speed, vs = a->speedStart;
-    long brake = v > vs ? long((v * v - vs * vs) / (2.0f * max(1L, a->acceleration))) + 1 : 1;
-    if (a->pendingPos > brake) a->pendingPos = brake;
-    else if (a->pendingPos < -brake) a->pendingPos = -brake;
-    a->continuous = false;
-    xSemaphoreGive(a->mutex);
-  } else {
-    a->continuous = false;
-  }
-  waitForPendingPos0(a);
-  a->movingManually = false;
-  stepperEnable(a, false);
-  a->speedMax = LONG_MAX;
-}
+// Firmware 1.72: the app's held jog (Cont, the gamepad) in a lathe mode with the H4 OFF runs on GCODE mode's jog: the
+// step generator's jog per axis (cnc_core.h cnc_jog_*), its steps from the step interrupt, the same acceleration,
+// braking and backlash take-up (grbl.ino latheJogService). Marios's H4, 2026-12-20: "it must behave exactly as the GCODE
+// jog" - the 1.70 jog (a speed per axis run by the move tasks, steps from loop()) answered slower, C moved in pieces of
+// 150 ms with a stop between them, and easing off the stick cut the speed at once instead of braking. While it runs the
+// keys, the handwheels and the app's step buttons do not move these axes (the step interrupt does).
+volatile bool latheJogRunning = false;
 
 long getStepMaxSpeed(Axis* a) {
   if (appHold(a) > 0 || (smoothHold() && (isContinuousStep() || a->heldSteps > 0))) return holdSpeed(a);
@@ -1658,8 +1598,9 @@ void taskMoveZ(void *param) {
       appStepMove(&z);
       continue;
     }
-    if (appJogSpeed[1] != 0) {  // the app's held jog in a lathe mode (1.70)
-      appJogRun(&z);
+    if (latheJogRunning) {  // the app's held jog in a lathe mode: the step interrupt moves the axes (1.72)
+      getAndResetPulses(&z);  // a handwheel turned meanwhile does not move it afterwards
+      taskYIELD();
       continue;
     }
     int pulseDelta = getAndResetPulses(&z);
@@ -1772,8 +1713,9 @@ void taskMoveX(void *param) {
       appStepMove(&x);
       continue;
     }
-    if (appJogSpeed[0] != 0) {  // the app's held jog in a lathe mode (1.70)
-      appJogRun(&x);
+    if (latheJogRunning) {  // the app's held jog in a lathe mode: the step interrupt moves the axes (1.72)
+      getAndResetPulses(&x);  // a handwheel turned meanwhile does not move it afterwards
+      taskYIELD();
       continue;
     }
     int pulseDelta = getAndResetPulses(&x);
@@ -1837,6 +1779,10 @@ void taskMoveX(void *param) {
 void taskMoveA1(void *param) {
   while (emergencyStop == ESTOP_NONE) {
     cSpinService();  // C as the spindle in the lathe modes (cspin.ino, firmware 1.63)
+    if (latheJogRunning) {  // the app's held jog in a lathe mode: the step interrupt moves C (1.72)
+      taskYIELD();
+      continue;
+    }
     if (appStepReq[2] != 0) {  // the app's jog step of C in a lathe mode (firmware 1.63)
       appStepMove(&a1);
       continue;
@@ -4084,6 +4030,11 @@ void setIsOnFromLoop(bool on) {
       cncOwesDisable = true;
       return;
     }
+  }
+  if (on && latheJogRunning) {
+    // firmware 1.72: the app's jog in a lathe mode still runs or brakes (the step interrupt moves the axes): ON when stopped
+    beepFlag = true;
+    return;
   }
   if (on && mode == MODE_GCODE && wifiFsBusy) {
     // A file is being written or read on the flash: starting now would make the motors stutter.

@@ -371,7 +371,7 @@ String statusJson() {
   json += ",\"held\":" + String(heldKey);
   json += ",\"syn\":" + String(spindlePosSync != 0 ? 1 : 0);  // 1.56: Z waits for the spindle (SYN on the H4 screen)
   // 1.62: a manual move of Z or X runs (keys, jog step, held jog): the app sends its next jog step only after it
-  bool jogging = appStepReq[0] != 0 || appStepReq[1] != 0 || appStepReq[2] != 0 || z.movingManually || x.movingManually || a1.movingManually ||
+  bool jogging = appStepReq[0] != 0 || appStepReq[1] != 0 || appStepReq[2] != 0 || z.movingManually || x.movingManually || a1.movingManually || latheJogRunning ||
       (mode != MODE_GCODE && !isOn && (z.pendingPos != 0 || x.pendingPos != 0));
   json += ",\"jog\":" + String(jogging ? 1 : 0);
   json += ",\"cs\":" + cSpinJson();  // 1.63: C as the spindle in the lathe modes (cspin.ino)
@@ -1079,8 +1079,9 @@ void handleKey() {
 // C is not an axis of the lathe modes.
 // Firmware 1.58: Z and X each have their own held arrow (the H4 moves them in two tasks), so the app's jog and the
 // gamepad move both at once in a lathe mode too, as in GCODE mode (before: one axis at a time, the larger one).
-// Firmware 1.70: with the H4 OFF the held jog is no longer an arrow: a speed per axis (appJogSpeed, run by appJogRun in
-// h4.ino), stopped by 0 or by no request for 0.3 s. The arrows remain only while the H4 is ON (it may follow the spindle).
+// Firmware 1.72: with the H4 OFF the held jog is GCODE mode's jog (grbl.ino latheJogService: the step generator's jog
+// per axis, X, Z and C together), stopped by 0 or by no request for 0.3 s (1.70 had a speed per axis run by the move
+// tasks). The arrows remain only while the H4 is ON (it may follow the spindle).
 int appKeyZ = 0, appKeyX = 0;  // the arrow the app holds on Z / X (B_LEFT / B_RIGHT, B_UP / B_DOWN), 0 none
 unsigned long appKeyMs = 0;
 
@@ -1117,44 +1118,37 @@ const char* latheJogFromApp(float vx, float vz, float vc) {
   if (!isfinite(vx)) vx = 0;
   if (!isfinite(vz)) vz = 0;
   if (!isfinite(vc)) vc = 0;
-  // firmware 1.63: C held in a lathe mode (Cont, the gamepad): pieces of 150 ms of motion at the app's speed
-  // (degrees / min), the next one when the last has ended; it stops at most 150 ms after the app lets go
-  if (vc != 0 && vx == 0 && vz == 0) {
-    appJogSpeed[0] = appJogSpeed[1] = 0;  // Z and X stand while C moves (1.70: before, an arrow held for them stayed held)
+  float k = measure == MEASURE_METRIC ? 1.0f : 25.4f;  // the app's units / min -> mm / min (C: degrees / min)
+  if (!isOn) {
+    // firmware 1.72: GCODE mode's jog (grbl.ino latheJogService): X, Z and C together, each with its own acceleration;
+    // the app's directions are GCODE's, as that jog counts them
     appKeysRelease();
-    if (!a1.active) return "C is not connected (Machine settings: A1 axis).";
-    if (a1.disabled) return "C is switched off (Axes ON first).";
-    if (cSpinActive()) return "C turns as the spindle: C STOP first.";
-    if (isOn) return "The H4 is ON: switch it OFF (or STOP) to jog";
-    if (appStepReq[2] == 0 && !a1.movingManually && a1.pendingPos == 0) {
-      float spd = min(fabsf(vc) / 60.0f * axisStepsPerMm(&a1), float(a1.speedManualMove));  // steps / s
-      appStepSpeed[2] = max(1L, lround(spd));
-      appStepReq[2] = (vc > 0 ? 1 : -1) * max(1L, lround(spd * 0.15f)) * gcSign(&a1);
+    const char* why = NULL;
+    if (vc != 0 && (!a1.active || a1.disabled || cSpinActive())) {
+      why = !a1.active ? "C is not connected (Machine settings: A1 axis)." :
+          (a1.disabled ? "C is switched off (Axes ON first)." : "C turns as the spindle: C STOP first.");
+      vc = 0;
     }
-    return NULL;
+    if (spindlePosSync != 0 && ((vz != 0 && getPitchAxis() == &z) || (vx != 0 && getPitchAxis() == &x))) {
+      why = getPitchAxis() == &z ? "Z waits for the chuck (SYN): turn the chuck by hand a little (at most one turn)"
+                                 : "X waits for the chuck (SYN): turn the chuck by hand a little (at most one turn)";
+      if (getPitchAxis() == &z) vz = 0;
+      else vx = 0;
+    }
+    vx = constrain(vx * k, -100000.0f, 100000.0f);
+    vz = constrain(vz * k, -100000.0f, 100000.0f);
+    vc = constrain(vc, -1000000.0f, 1000000.0f);
+    if (!webJogRequest(vx, vz, vc)) return webJogError;
+    return vx == 0 && vz == 0 && vc == 0 ? why : NULL;
+  }
+  webJogRequest(0, 0, 0);  // ON: the held arrows as before (it may follow the spindle); C does not move
+  if (vc != 0 && vx == 0 && vz == 0) {
+    appKeysRelease();
+    return "The H4 is ON: switch it OFF (or STOP) to jog";
   }
   // the app's directions are GCODE's (GCODE_REV_*: the other way than the H4's own): the same way on the machine
   vx *= gcSign(&x);
   vz *= gcSign(&z);
-  float k = measure == MEASURE_METRIC ? 1.0f : 25.4f;  // mm/min
-  if (!isOn) {
-    // 1.70: a speed per axis, run by the axis's own move task (appJogRun in h4.ino), no arrow keys
-    appKeysRelease();
-    if (spindlePosSync != 0 && ((vz != 0 && getPitchAxis() == &z) || (vx != 0 && getPitchAxis() == &x))) {
-      appJogSpeed[0] = appJogSpeed[1] = 0;
-      return getPitchAxis() == &z ? "Z waits for the chuck (SYN): turn the chuck by hand a little (at most one turn)"
-                                  : "X waits for the chuck (SYN): turn the chuck by hand a little (at most one turn)";
-    }
-    long sz = vz == 0 ? 0 : max(1L, lround(fabsf(vz) * k / 60.0f * axisStepsPerMm(&z)));
-    long sx = vx == 0 ? 0 : max(1L, lround(fabsf(vx) * k / 60.0f * axisStepsPerMm(&x)));
-    unsigned long now = millis();
-    appJogMs[1] = now;
-    appJogMs[0] = now;
-    appJogSpeed[1] = vz < 0 ? -sz : sz;
-    appJogSpeed[0] = vx < 0 ? -sx : sx;
-    return NULL;
-  }
-  appJogSpeed[0] = appJogSpeed[1] = 0;
   int codeZ = vz == 0 ? 0 : (vz > 0 ? B_LEFT : B_RIGHT);
   int codeX = vx == 0 ? 0 : (vx > 0 ? B_UP : B_DOWN);
   appKeyMs = millis();
