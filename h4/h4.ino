@@ -184,7 +184,7 @@ const bool WIFI_ENABLED = true; // web page on the controller: G-code files, sta
 #define SOFTWARE_VERSION 12
 // Version of this CNC fork's firmware: the app compares it with the newest "firmware-v..." release on GitHub.
 // Raise it with every firmware change that is released.
-#define FW_VERSION "1.70"
+#define FW_VERSION "1.71"
 
 // To be changed whenever a different PCB / encoder / stepper / ... design is used.
 #define HARDWARE_VERSION 4
@@ -5396,6 +5396,7 @@ void loop() {
   }
   applySettings();
   processSpindleCounter();
+  cWatchService(); // cwatch.ino (1.71): does the chuck follow C (shown and logged only)
   discountFullSpindleTurns();
   cncInputsLoop(); // homing.ino: home switches, limits and driver alarm (nothing when not used)
   if (cncThreadState != CNC_THREAD_NONE) {
