@@ -207,6 +207,7 @@ def run_checks():
     check(zmin >= -8 - bl - 0.01 and zmax <= 0 + bl + 0.01,
           "turning: Z stayed between the stops 0 and -8 (%.3f .. %.3f mm, backlash %.2f)" % (zmin, zmax, bl))
     lathe_jog_checks()  # last: its moves leave Z's backlash taken the other way
+    lathe_speed_jog_checks()
     outside_stops_checks()
     jog_queue_checks()
     async_dir_checks()
@@ -672,6 +673,70 @@ def lathe_jog_checks():
     s1 = T.status()
     dz, dx = abs(s1["z"] - s0["z"]), abs(s1["x"] - s0["x"])
     check(dz > 5 and dx > 3, "jog Z and X together in a lathe mode: Z %.2f mm and X %.2f mm in 1.5 s (both move)" % (dz, dx))
+
+
+def jog_hold(z, secs, x=0):
+    """The app's held jog (Cont, the gamepad) as the app sends it: the same speeds every 100 ms."""
+    end = time.time() + secs
+    while time.time() < end:
+        T.post("/jog", x=x, z=z, c=0)
+        time.sleep(0.1)
+
+
+def z_motor_mm():
+    return T.sim()["motors"]["Z"] / T.SPM["Z"]
+
+
+def lathe_speed_jog_checks():
+    """Firmware 1.70 (Marios's H4, 2026-12-20: "in the lathe the gamepad is bad, the axes do not answer right, and when
+    I let go of the buttons and L1 it goes on moving"): with the H4 OFF the app's held jog in a lathe mode is a speed
+    per axis, as in GCODE mode, no longer an arrow key held for the app. It follows the speed, stops within 50 ms of
+    motion when the app sends 0 (before: one more piece of the H4's step, 1 mm, at 60 % of the maximum speed), stops by
+    itself 0.3 s after the last request, and turns back at once."""
+    T.post("/jog", x=0, z=0, c=0)
+    time.sleep(0.5)
+    # follows the speed: 120 mm/min, then 600 mm/min (measured after 0.4 s, once it has accelerated)
+    for f, want in ((120, 2.0), (-600, 10.0)):
+        jog_hold(f, 0.4)
+        m0, t0 = z_motor_mm(), time.time()
+        jog_hold(f, 1.0)
+        v = abs(z_motor_mm() - m0) / (time.time() - t0)
+        T.post("/jog", x=0, z=0, c=0)
+        time.sleep(0.5)
+        check(abs(v - want) <= 0.15 * want, "lathe held jog at %d mm/min: %.2f mm/s (%.1f)" % (f, v, want))
+    # let go at 600 mm/min (10 mm/s): no more than the 50 ms queued, braked
+    jog_hold(600, 1.0)
+    T.post("/jog", x=0, z=0, c=0)
+    m1 = z_motor_mm()
+    time.sleep(0.6)
+    m2 = z_motor_mm()
+    time.sleep(0.4)
+    m3 = z_motor_mm()
+    check(abs(m2 - m1) <= 0.7 and m3 == m2,
+          "lathe held jog at 10 mm/s let go: Z went on %.3f mm after the stop (at most 0.7), then stood (%.3f)" % (abs(m2 - m1), m3 - m2))
+    # the app falls silent while moving (WiFi lost): stops by itself 0.3 s after the last request
+    m0 = z_motor_mm()
+    T.post("/jog", x=0, z=300, c=0)
+    time.sleep(1.0)
+    m1 = z_motor_mm()
+    time.sleep(0.5)
+    m2 = z_motor_mm()
+    check(0 < abs(m1 - m0) <= 2.5 and m2 == m1,
+          "lathe held jog, one request at 5 mm/s and then nothing: Z moved %.2f mm (at most 2.5) and stood (%.3f)"
+          % (abs(m1 - m0), m2 - m1))
+    # turned back at once: 0.6 s each way, about back where it started
+    m0 = z_motor_mm()
+    jog_hold(300, 0.8)
+    mid = z_motor_mm()
+    jog_hold(-300, 0.8)
+    T.post("/jog", x=0, z=0, c=0)
+    time.sleep(0.5)
+    m2 = z_motor_mm()
+    check(abs(mid - m0) > 2 and abs(m2 - m0) < 1.0,
+          "lathe held jog turned back: out %.2f mm, back to %.2f mm from the start" % (mid - m0, m2 - m0))
+    st = T.status()
+    check(not st["on"] and st["mode"] == 0 and st["jog"] == 0,
+          "after the lathe held jogs: H4 OFF, still mode %s, no jog running (%s)" % (st["mode"], st["jog"]))
 
 
 def set_config(**vals):
