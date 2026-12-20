@@ -1074,6 +1074,8 @@ void handleKey() {
 // C is not an axis of the lathe modes.
 // Firmware 1.58: Z and X each have their own held arrow (the H4 moves them in two tasks), so the app's jog and the
 // gamepad move both at once in a lathe mode too, as in GCODE mode (before: one axis at a time, the larger one).
+// Firmware 1.70: with the H4 OFF the held jog is no longer an arrow: a speed per axis (appJogSpeed, run by appJogRun in
+// h4.ino), stopped by 0 or by no request for 0.3 s. The arrows remain only while the H4 is ON (it may follow the spindle).
 int appKeyZ = 0, appKeyX = 0;  // the arrow the app holds on Z / X (B_LEFT / B_RIGHT, B_UP / B_DOWN), 0 none
 unsigned long appKeyMs = 0;
 
@@ -1081,7 +1083,15 @@ bool appKeySet(int* held, int code, int axis, long speed) {
   appHoldSpeed[axis] = code ? speed : 0;
   if (*held == code) return true;
   if (*held != 0) {
-    for (int i = 0; i < 10 && !sendKeyEvent(*held); i++) vTaskDelay(5);  // the release must arrive
+    // the release must arrive (1.70: one try of up to 300 ms, not ten, so the web server and the lasting link are not
+    // held for 3 s; if the keypad task did not take it, the arrow is let go here: before, it stayed held and the axis
+    // ran on to its stop)
+    if (!sendKeyEvent(*held)) {
+      if (*held == B_LEFT) buttonLeftPressed = false;
+      else if (*held == B_RIGHT) buttonRightPressed = false;
+      else if (*held == B_UP) buttonUpPressed = false;
+      else if (*held == B_DOWN) buttonDownPressed = false;
+    }
     *held = 0;
   }
   if (code == 0) return true;
@@ -1105,6 +1115,8 @@ const char* latheJogFromApp(float vx, float vz, float vc) {
   // firmware 1.63: C held in a lathe mode (Cont, the gamepad): pieces of 150 ms of motion at the app's speed
   // (degrees / min), the next one when the last has ended; it stops at most 150 ms after the app lets go
   if (vc != 0 && vx == 0 && vz == 0) {
+    appJogSpeed[0] = appJogSpeed[1] = 0;  // Z and X stand while C moves (1.70: before, an arrow held for them stayed held)
+    appKeysRelease();
     if (!a1.active) return "C is not connected (Machine settings: A1 axis).";
     if (a1.disabled) return "C is switched off (Axes ON first).";
     if (cSpinActive()) return "C turns as the spindle: C STOP first.";
@@ -1119,11 +1131,29 @@ const char* latheJogFromApp(float vx, float vz, float vc) {
   // the app's directions are GCODE's (GCODE_REV_*: the other way than the H4's own): the same way on the machine
   vx *= gcSign(&x);
   vz *= gcSign(&z);
+  float k = measure == MEASURE_METRIC ? 1.0f : 25.4f;  // mm/min
+  if (!isOn) {
+    // 1.70: a speed per axis, run by the axis's own move task (appJogRun in h4.ino), no arrow keys
+    appKeysRelease();
+    if (spindlePosSync != 0 && ((vz != 0 && getPitchAxis() == &z) || (vx != 0 && getPitchAxis() == &x))) {
+      appJogSpeed[0] = appJogSpeed[1] = 0;
+      return getPitchAxis() == &z ? "Z waits for the chuck (SYN): turn the chuck by hand a little (at most one turn)"
+                                  : "X waits for the chuck (SYN): turn the chuck by hand a little (at most one turn)";
+    }
+    long sz = vz == 0 ? 0 : max(1L, lround(fabsf(vz) * k / 60.0f * axisStepsPerMm(&z)));
+    long sx = vx == 0 ? 0 : max(1L, lround(fabsf(vx) * k / 60.0f * axisStepsPerMm(&x)));
+    unsigned long now = millis();
+    appJogMs[1] = now;
+    appJogMs[0] = now;
+    appJogSpeed[1] = vz < 0 ? -sz : sz;
+    appJogSpeed[0] = vx < 0 ? -sx : sx;
+    return NULL;
+  }
+  appJogSpeed[0] = appJogSpeed[1] = 0;
   int codeZ = vz == 0 ? 0 : (vz > 0 ? B_LEFT : B_RIGHT);
   int codeX = vx == 0 ? 0 : (vx > 0 ? B_UP : B_DOWN);
   appKeyMs = millis();
-  // the app's speed (as the CNC jog); while ON (it may follow the spindle) the keys exactly as before
-  float k = measure == MEASURE_METRIC ? 1.0f : 25.4f;  // mm/min
+  // while ON (it may follow the spindle) the keys exactly as before
   long spZ = isOn ? 0 : max(1L, lround(fabsf(vz) * k / 60.0f * axisStepsPerMm(&z)));
   long spX = isOn ? 0 : max(1L, lround(fabsf(vx) * k / 60.0f * axisStepsPerMm(&x)));
   bool ok = appKeySet(&appKeyZ, codeZ, 1, spZ) && appKeySet(&appKeyX, codeX, 0, spX);
