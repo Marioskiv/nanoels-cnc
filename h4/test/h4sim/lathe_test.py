@@ -756,12 +756,15 @@ def lathe_jog_like_gcode_checks():
     while not T.status().get("gcodeMode") and time.time() < end:
         time.sleep(0.1)
     T.mdi("$X")
+    # the firmware's default pauses GCODE mode while the spindle stands (gcPause): the spindle turns for this run
+    T.ctl("/spindle", rpm=200)
     time.sleep(0.5)
     jog_run.seen = []
     rows_g, go_g = jog_run(600, 3600, 1.5)
     refused = jog_run.replies
     print("GCODE jog, the H4 while held: %s; last events: %s" % (jog_run.seen, T.http(T.B + "/events")[1].strip().splitlines()[-4:]))
     T.wait_idle(10)
+    T.ctl("/spindle", rpm=0)
     check(not refused, "GCODE mode's jog taken (refusals: %s)" % refused)
     zg, cg = jog_profile(rows_g, go_g, 2), jog_profile(rows_g, go_g, 4)
     held_l, held_g = go_l - rows_l[0][0], go_g - rows_g[0][0]
