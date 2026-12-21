@@ -705,6 +705,9 @@ def jog_run(z, c, secs):
         code, text = T.post("/jog", x=0, z=z, c=c)
         if code != 200 and len(replies) < 2:
             replies.append("%d %s" % (code, text.strip()[:60]))
+        if not hasattr(jog_run, "seen") or len(jog_run.seen) < 3:
+            st = T.status()
+            jog_run.seen = getattr(jog_run, "seen", []) + ["%s on%s jog%s '%s'" % (st.get("state"), st.get("on"), st.get("jog"), st.get("text", "")[:40])]
         time.sleep(0.1)
     let_go = T.sim()["ms"]
     jog_run.replies = replies
@@ -754,8 +757,10 @@ def lathe_jog_like_gcode_checks():
         time.sleep(0.1)
     T.mdi("$X")
     time.sleep(0.5)
+    jog_run.seen = []
     rows_g, go_g = jog_run(600, 3600, 1.5)
     refused = jog_run.replies
+    print("GCODE jog, the H4 while held: %s; last events: %s" % (jog_run.seen, T.http(T.B + "/events")[1].strip().splitlines()[-4:]))
     T.wait_idle(10)
     check(not refused, "GCODE mode's jog taken (refusals: %s)" % refused)
     zg, cg = jog_profile(rows_g, go_g, 2), jog_profile(rows_g, go_g, 4)
