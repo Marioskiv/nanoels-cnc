@@ -108,6 +108,10 @@ void webJogAxes(cnc_jog_axes_t* ax) {
   }
 }
 
+// firmware 1.72: webJogService hands a lathe mode to latheJogService (grbl.ino); this test runs in GCODE mode only
+volatile bool latheJogRunning = false;
+bool latheJogService() { return false; }
+
 #include "jog_funcs.inc"
 
 // ---- the arrows of the app (wifi.ino)
