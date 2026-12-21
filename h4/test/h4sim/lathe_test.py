@@ -219,6 +219,7 @@ def run_checks():
     stops_after_restart_checks()  # restarts the H4
     c_spindle_checks()  # restarts the H4 (C connected)
     lathe_jog_like_gcode_checks()
+    lathe_jog_stops_checks()
 
 
 def c_spindle_checks():
@@ -730,6 +731,63 @@ def jog_profile(rows, let_go, col):
         if held[k][col] == held[k + 50][col]:
             gaps += 1
     return first, at - m0, rows[-1][col] - at, gaps
+
+
+def lathe_jog_stops_checks():
+    """Firmware 1.73 (Marios's H4, 2026-12-21: with 1.72 the lathe jog ran on at full speed after the let go, and
+    neither speeds 0 nor STOP stopped it). The cause was a race on the real H4: when the braking ended between the jog
+    and cncService, cncService resumed the jog's hold as a paused program's, back to the old speeds. /gap widens that
+    window in the sim, so it happens nearly every time. With the window wide: every let go stops Z and C, and STOP
+    stops a jog whose stick is still held (and the held stick does not start it again)."""
+    T.ctl("/spindle", rpm=0)
+    lathe(mode=0, pitch=0, zl="", zr="", xl="", xr="")
+    T.ctl("/gap", us=3000)
+    try:
+        for k, sign in enumerate((1, -1, 1)):
+            rows, go = jog_run(600 * sign, 3600 * sign, 1.0)
+            tail = [r for r in rows if r[0] >= rows[-1][0] - 800]  # the last 0.8 s (from 0.7 s after the let go)
+            zrun = tail[-1][2] - tail[0][2] if tail else None
+            crun = tail[-1][4] - tail[0][4] if tail else None
+            st = T.status()
+            check(zrun == 0 and crun == 0 and st["jog"] == 0,
+                  "lathe jog stops after the let go, braking ends in the gap (run %d): Z %s, C %s steps in the last 0.8 s, jog %s"
+                  % (k + 1, zrun, crun, st["jog"]))
+        # STOP with the stick still held
+        T.post("/jog", x=0, z=0, c=0)
+        time.sleep(1.0)
+        since = T.sim()["ms"]
+        end = time.time() + 2.5
+        stopped_at = None
+        refused = []
+        while time.time() < end:
+            code, text = T.post("/jog", x=0, z=-600, c=-3600)
+            if code != 200 and len(refused) < 1:
+                refused.append("%d %s" % (code, text.strip()[:50]))
+            if stopped_at is None and time.time() > end - 2.0:
+                T.post("/cmd", **{"do": "stop"})
+                stopped_at = T.sim()["ms"]
+            T.status()
+            time.sleep(0.1)
+        rows = trace(since)
+        tail = [r for r in rows if r[0] >= stopped_at + 1000]
+        zrun = tail[-1][2] - tail[0][2] if tail else None
+        crun = tail[-1][4] - tail[0][4] if tail else None
+        check(zrun == 0 and crun == 0,
+              "STOP stops the lathe jog with the stick held: Z %s, C %s steps from 1 s after STOP" % (zrun, crun))
+        check(len(refused) == 1, "the held stick is refused after STOP (%s)" % refused)
+        for _ in range(3):
+            T.post("/jog", x=0, z=0, c=0)
+            time.sleep(0.1)
+        time.sleep(0.5)
+        st = T.status()
+        check(st["jog"] == 0 and not st["on"] and st["mode"] == 0,
+              "after STOP: no jog (%s), H4 OFF, still mode %s" % (st["jog"], st["mode"]))
+        code, _ = T.post("/jog", x=0, z=300, c=0)
+        T.post("/jog", x=0, z=0, c=0)
+        check(code == 200, "after the stick is let go the jog is taken again (%d)" % code)
+        time.sleep(1.5)
+    finally:
+        T.ctl("/gap", us=0)
 
 
 def lathe_jog_like_gcode_checks():

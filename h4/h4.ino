@@ -184,7 +184,7 @@ const bool WIFI_ENABLED = true; // web page on the controller: G-code files, sta
 #define SOFTWARE_VERSION 12
 // Version of this CNC fork's firmware: the app compares it with the newest "firmware-v..." release on GitHub.
 // Raise it with every firmware change that is released.
-#define FW_VERSION "1.72"
+#define FW_VERSION "1.73"
 
 // To be changed whenever a different PCB / encoder / stepper / ... design is used.
 #define HARDWARE_VERSION 4
@@ -2829,7 +2829,8 @@ void cncService() {
     cncLinkHold = false;
   } else if (!cncUserHold && cncSpindleHold && cncStatusText == CNC_LINK_LOST_TEXT) {
     cncStatusText = "Spindle stopped";  // Resume given, the spindle still stopped: it goes on when the spindle turns
-  } else if (!cncUserHold && cnc_hold_active() && !cncSpindleHold && cnc_hold_complete()) {
+  } else if (!cncUserHold && cnc_hold_active() && !cncSpindleHold && cnc_hold_complete() && !latheJogRunning) {
+    // (not the lathe jog's hold: it ends that jog, grbl.ino latheJogService; resuming it ran the jog on in 1.72)
     cnc_hold_resume();
     cncStatusText = "";
   }
@@ -3093,6 +3094,9 @@ void taskGcode(void *param) {
     }
     homingService();                 // a move of Home All (before cncService)
     if (webJogService()) continue;   // a jog piece from the web page's gamepad (grbl.ino)
+#ifdef H4SIM
+    simGcodeGap(); // test/h4sim: a wider gap between the jog and cncService (the interrupt's timing on the real H4)
+#endif
     bool gotChar = false;
     if (mode != MODE_GCODE) {
       gcodeInitialized = false;
@@ -4428,6 +4432,7 @@ void processKeypadEvent() {
   // Off button always gets handled.
   if (keyCode == B_OFF) {
     buttonOffPressed = isPress;
+    if (isPress) latheJogStopNow(); // firmware 1.73: OFF ends the app's lathe jog (grbl.ino)
     isPress ? buttonOnOffPress(false) : buttonOffRelease();
   }
 

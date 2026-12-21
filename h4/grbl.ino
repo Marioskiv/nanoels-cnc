@@ -640,6 +640,15 @@ bool webJogService() {
 // for WEB_JOG_TIMEOUT_MS, brake every axis to a stop; then the step generator is reset (the next GCODE start takes the
 // positions from the axes anyway).
 bool latheJogStopping = false;
+unsigned long latheJogStoppingMs = 0;
+volatile bool latheJogStopRequest = false;  // STOP (the app, the web page) or OFF (the H4's key): from any task
+#define LATHE_JOG_STOP_MAX_MS 3000           // braking that has not ended by then: the steps are cut at once
+
+// firmware 1.73: STOP / OFF end the lathe jog (from any task; latheJogService does it). The gamepad stays refused until
+// its stick is let go, so a held stick does not start it again at once.
+void latheJogStopNow() {
+  latheJogStopRequest = true;
+}
 
 // The lathe jog's axes: as webJogAxes, with the stops always.
 void latheJogAxes(cnc_jog_axes_t* ax) {
@@ -674,6 +683,7 @@ void latheJogEnd() {
   stepperEnable(&a1, false);
   latheJogStopping = false;
   latheJogRunning = false;
+  latheJogStopRequest = false;
   webJogStopMs = millis();
 }
 
@@ -690,17 +700,33 @@ bool latheJogService() {
       webJogRefuse(cncFaultText[0] ? cncFaultText : "The jog was stopped");
       return false;
     }
-    if (!wanted || !may || latheJogStopping) {
+    if (latheJogStopRequest && !latheJogStopping) webJogRefuse("Stopped: let the stick go");
+    if (!wanted || !may || latheJogStopping || latheJogStopRequest) {
+      // Firmware 1.73 (Marios's H4, 2026-12-21: with 1.72 the jog ran on and nothing stopped it): every time, not once,
+      // the wanted speeds are 0 and the hold is asked again. In 1.72 the hold was asked once with the old speeds kept as
+      // the target; when the braking ended, cncService took the finished hold for a paused program's and resumed it,
+      // and the jog went back to the old speeds for good. Now a resumed hold has nothing to go back to, and cncService
+      // does not resume while the lathe jog runs.
+      static const float zero[CNC_N_AXIS] = {0};
+      cnc_jog_target(zero);
+      cnc_hold_start();  // every axis brakes with its acceleration (cncService prepares the steps)
       if (!latheJogStopping) {
-        cnc_hold_start();  // every axis brakes with its acceleration (cncService prepares the steps)
         latheJogStopping = true;
+        latheJogStoppingMs = now;
       }
-      if (cnc_hold_complete() || !cnc_st_busy()) latheJogEnd();
+      if (cnc_hold_complete()) {
+        latheJogEnd();
+      } else if (now - latheJogStoppingMs > LATHE_JOG_STOP_MAX_MS) {
+        // never expected: the steps are cut at once (the positions stay exact: every step given is counted)
+        eventLog("lathe jog: the braking did not end, steps cut");
+        latheJogEnd();
+      }
       return false;
     }
     cnc_jog_target(v);
     return false;
   }
+  latheJogStopRequest = false;  // nothing to stop
   if (!wanted || !may || cncBusy()) return false;
   if (cncAxisMovingRefusal() != NULL) return false;  // a key or a step button still moves an axis: when it has stopped
   z.movingManually = x.movingManually = a1.movingManually = true;  // the keys, handwheels and step buttons wait
