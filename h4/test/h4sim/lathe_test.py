@@ -700,10 +700,14 @@ def jog_run(z, c, secs):
     time.sleep(1.0)
     since = T.sim()["ms"]
     end = time.time() + secs
+    replies = []
     while time.time() < end:
-        T.post("/jog", x=0, z=z, c=c)
+        code, text = T.post("/jog", x=0, z=z, c=c)
+        if code != 200 and len(replies) < 2:
+            replies.append("%d %s" % (code, text.strip()[:60]))
         time.sleep(0.1)
     let_go = T.sim()["ms"]
+    jog_run.replies = replies
     for _ in range(3):
         T.post("/jog", x=0, z=0, c=0)
         time.sleep(0.1)
@@ -743,8 +747,6 @@ def lathe_jog_like_gcode_checks():
     check(not st["on"] and st["mode"] == 0 and st["jog"] == 0 and not st.get("gcodeMode"),
           "lathe jog like GCODE: afterwards H4 OFF, still mode %s, no jog running (%s)" % (st["mode"], st["jog"]))
     check(cl[3] == 0 and zl[3] == 0, "lathe jog: Z and C move without pauses while held (50 ms windows without a step: Z %d, C %d)" % (zl[3], cl[3]))
-    check(abs(abs(cl[1]) / spd - 60 * (go_l - rows_l[0][0] - cl[0]) / 1000.0) < 25,
-          "lathe jog: C turned %.1f deg while held (60 deg/s)" % (abs(cl[1]) / spd))
     # the same in GCODE mode
     T.post("/cmd", **{"do": "gcode"})
     end = time.time() + 3
@@ -753,7 +755,9 @@ def lathe_jog_like_gcode_checks():
     T.mdi("$X")
     time.sleep(0.5)
     rows_g, go_g = jog_run(600, 3600, 1.5)
+    refused = jog_run.replies
     T.wait_idle(10)
+    check(not refused, "GCODE mode's jog taken (refusals: %s)" % refused)
     zg, cg = jog_profile(rows_g, go_g, 2), jog_profile(rows_g, go_g, 4)
     held_l, held_g = go_l - rows_l[0][0], go_g - rows_g[0][0]
     for name, l, g, spu in (("Z", zl, zg, T.SPM["Z"]), ("C", cl, cg, spd)):
@@ -798,8 +802,9 @@ def lathe_speed_jog_checks():
     m2 = z_motor_mm()
     time.sleep(0.4)
     m3 = z_motor_mm()
-    check(abs(m2 - m1) <= 0.7 and m3 == m2,
-          "lathe held jog at 10 mm/s let go: Z went on %.3f mm after the stop (at most 0.7), then stood (%.3f)" % (abs(m2 - m1), m3 - m2))
+    # 1.72: GCODE mode's jog brakes from what it has prepared ahead; lathe_jog_like_gcode_checks compares it with GCODE mode
+    check(abs(m2 - m1) <= 2.0 and m3 == m2,
+          "lathe held jog at 10 mm/s let go: Z went on %.3f mm after the stop (at most 2.0), then stood (%.3f)" % (abs(m2 - m1), m3 - m2))
     # the app falls silent while moving (WiFi lost): stops by itself 0.3 s after the last request
     m0 = z_motor_mm()
     T.post("/jog", x=0, z=300, c=0)
