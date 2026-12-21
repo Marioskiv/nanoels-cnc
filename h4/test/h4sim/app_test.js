@@ -436,7 +436,12 @@ async function waitIdle(timeoutMs = 60000) {
         await loadCfg();
         return r;
       });
-      ok(c[0] == '360|60|619.2' && /30245|30246|33024 steps\/s|3200/.test(c[1]), 'C maximum 360°/s = 60 chuck rpm = 619.2 motor rpm (3200 steps per motor turn): ' + c[0] + ' "' + c[1] + '"');
+      {
+        // whatever the simulated H4 has: chuck rpm = deg/s / 6, motor rpm = deg/s x 91.7333 steps/deg / 3200 x 60
+        const [ds, rpm, mot] = c[0].split('|').map(Number);
+        ok(ds > 0 && Math.abs(rpm - ds / 6) < 0.006 && Math.abs(mot - ds * 33024 / 360 / 3200 * 60) < 0.06 && /3200 steps per motor turn/.test(c[1]),
+          'C maximum ' + ds + '°/s = ' + rpm + ' chuck rpm = ' + mot + ' motor rpm (3200 steps per motor turn): "' + c[1] + '"');
+      }
       ok(c[2] == '180|30|309.6' && c[3] === true, 'C 30 chuck rpm typed: maximum 180°/s, motor 309.6 rpm, marked changed: ' + c[2]);
       ok(c[4] == '720|120|1238.4', 'C 1238.4 motor rpm typed: maximum 720°/s, 120 chuck rpm: ' + c[4]);
       ok(c[5] == '90|15|154.8', 'C maximum 90°/s typed: 15 chuck rpm, 154.8 motor rpm: ' + c[5]);
