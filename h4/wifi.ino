@@ -569,6 +569,7 @@ void handleCommand() {
     homingAbort = true;
     homingRequest = false;
     if (!isOn && !cncBusy()) haltManualMoves(); // a move of the H4 keys or of the page's safe approach
+    latheJogStopNow(); // firmware 1.73: the gamepad's jog in a lathe mode (grbl.ino)
     cSpinStop(); // firmware 1.63: C turning as the spindle slows down to a stop
     setIsOnFromTask(false); // decelerates along the path, then drops the rest (GCODE mode)
     cncUserHold = false;
