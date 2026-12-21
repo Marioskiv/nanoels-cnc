@@ -705,8 +705,8 @@ def jog_run(z, c, secs):
         code, text = T.post("/jog", x=0, z=z, c=c)
         if code != 200 and len(replies) < 2:
             replies.append("%d %s" % (code, text.strip()[:60]))
+        st = T.status()  # as the app: /status all the time (GCODE mode's link watch pauses without it)
         if not hasattr(jog_run, "seen") or len(jog_run.seen) < 3:
-            st = T.status()
             jog_run.seen = getattr(jog_run, "seen", []) + ["%s on%s jog%s '%s'" % (st.get("state"), st.get("on"), st.get("jog"), st.get("text", "")[:40])]
         time.sleep(0.1)
     let_go = T.sim()["ms"]
