@@ -573,6 +573,8 @@ void webJogRefuse(const char* why) {
 
 // In taskGcode, before cncService() (which prepares the steps). Always false (nothing to skip in taskGcode).
 bool webJogService() {
+  // firmware 1.72: in a lathe mode the same jog of the step generator, without a Grbl session (the H4 stays OFF)
+  if (!webJogRunning && !webJogStarting && (mode != MODE_GCODE || latheJogRunning)) return latheJogService();
   unsigned long now = millis();
   float vx = webJogSpeed[0], vz = webJogSpeed[1], vc = webJogSpeed[2];
   bool wanted = now - webJogMs < WEB_JOG_TIMEOUT_MS && (vx != 0 || vz != 0 || vc != 0) && !webJogRefused;
@@ -624,5 +626,91 @@ bool webJogService() {
   float v[3] = {vx, vz, vc};
   cnc_jog_target(v);
   grblLastMs = now;  // the session goes on while the jog runs
+  return false;
+}
+
+// ------------------------------------------------------------------ the app's jog in a lathe mode (firmware 1.72)
+
+// Marios's H4, 2026-12-20: the gamepad's jog in a lathe mode "must behave exactly as the GCODE jog". So with the H4 OFF
+// it is the same jog: the step generator's jog per axis (cnc_jog_*), its steps from the step interrupt, with each axis's
+// own acceleration, braking and backlash take-up, X, Z and C together. The step interrupt counts every step in the H4's
+// axes (pos, motorPos) as for a program, so the lathe modes go on from where the jog left them. What differs from GCODE
+// mode: no Grbl session (the H4 stays OFF and in its mode), no Home All needed (as the keys), and the stops of the lathe
+// modes always hold (as the keys: not further out, back in freely), as well as the soft limits. Speeds 0, or no request
+// for WEB_JOG_TIMEOUT_MS, brake every axis to a stop; then the step generator is reset (the next GCODE start takes the
+// positions from the axes anyway).
+bool latheJogStopping = false;
+
+// The lathe jog's axes: as webJogAxes, with the stops always.
+void latheJogAxes(cnc_jog_axes_t* ax) {
+  for (int i = 0; i < CNC_N_AXIS; i++) {
+    Axis* a = cncAxis(i);
+    ax->pos[i] = cncToGcode(a, a->pos);
+    ax->backlash[i] = a->backlashSteps;
+    ax->slack[i] = cncSlackGcode(a);
+    long lo = a->rightStop, hi = a->leftStop;  // LONG_MIN / LONG_MAX: none
+    long slo, shi;
+    if (softLimitSteps(a, &slo, &shi)) {  // homing.ino
+      if (slo > lo) lo = slo;
+      if (shi < hi) hi = shi;
+    }
+    if (!a->active) {
+      ax->lo[i] = INT32_MIN;
+      ax->hi[i] = INT32_MAX;
+    } else {
+      cncRangeToGcode(a, lo, hi, &ax->lo[i], &ax->hi[i]);
+    }
+  }
+}
+
+void latheJogEnd() {
+  portENTER_CRITICAL(&cncMux);
+  cnc_st_reset();
+  cnc_plan_reset();
+  portEXIT_CRITICAL(&cncMux);
+  z.movingManually = x.movingManually = a1.movingManually = false;
+  stepperEnable(&z, false);
+  stepperEnable(&x, false);
+  stepperEnable(&a1, false);
+  latheJogStopping = false;
+  latheJogRunning = false;
+  webJogStopMs = millis();
+}
+
+bool latheJogService() {
+  unsigned long now = millis();
+  float v[3] = {webJogSpeed[0], webJogSpeed[1], webJogSpeed[2]};
+  bool wanted = now - webJogMs < WEB_JOG_TIMEOUT_MS && (v[0] != 0 || v[1] != 0 || v[2] != 0) && !webJogRefused;
+  bool may = mode != MODE_GCODE && !isOn && emergencyStop == ESTOP_NONE && !motionBlocked() && !homingActive &&
+      !homingRequest;
+  if (latheJogRunning) {
+    if (!cnc_jog_on()) {
+      // ended by the H4 (a limit switch, a driver alarm): stays refused until the stick is let go
+      latheJogEnd();
+      webJogRefuse(cncFaultText[0] ? cncFaultText : "The jog was stopped");
+      return false;
+    }
+    if (!wanted || !may || latheJogStopping) {
+      if (!latheJogStopping) {
+        cnc_hold_start();  // every axis brakes with its acceleration (cncService prepares the steps)
+        latheJogStopping = true;
+      }
+      if (cnc_hold_complete() || !cnc_st_busy()) latheJogEnd();
+      return false;
+    }
+    cnc_jog_target(v);
+    return false;
+  }
+  if (!wanted || !may || cncBusy()) return false;
+  if (cncAxisMovingRefusal() != NULL) return false;  // a key or a step button still moves an axis: when it has stopped
+  z.movingManually = x.movingManually = a1.movingManually = true;  // the keys, handwheels and step buttons wait
+  stepperEnable(&z, true);
+  stepperEnable(&x, true);
+  stepperEnable(&a1, true);
+  cnc_jog_axes_t ax;
+  latheJogAxes(&ax);
+  cnc_jog_start(&ax);
+  latheJogRunning = true;
+  cnc_jog_target(v);
   return false;
 }

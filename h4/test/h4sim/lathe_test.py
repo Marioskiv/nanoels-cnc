@@ -218,6 +218,7 @@ def run_checks():
     encoder_reverse_checks()  # restarts the H4 twice
     stops_after_restart_checks()  # restarts the H4
     c_spindle_checks()  # restarts the H4 (C connected)
+    lathe_jog_like_gcode_checks()
 
 
 def c_spindle_checks():
@@ -692,6 +693,98 @@ def z_motor_mm():
     return T.sim()["motors"]["Z"] / T.SPM["Z"]
 
 
+def jog_run(z, c, secs):
+    """The gamepad held at Z mm/min and C deg/min for secs (a request every 100 ms, as the app), then let go (0 three
+    times, as the app). Returns the per-ms record from just before the first request, and the ms of the first 0."""
+    T.post("/jog", x=0, z=0, c=0)
+    time.sleep(1.0)
+    since = T.sim()["ms"]
+    end = time.time() + secs
+    replies = []
+    while time.time() < end:
+        code, text = T.post("/jog", x=0, z=z, c=c)
+        if code != 200 and len(replies) < 2:
+            replies.append("%d %s" % (code, text.strip()[:60]))
+        st = T.status()  # as the app: /status all the time (GCODE mode's link watch pauses without it)
+        if not hasattr(jog_run, "seen") or len(jog_run.seen) < 3:
+            jog_run.seen = getattr(jog_run, "seen", []) + ["%s on%s jog%s '%s'" % (st.get("state"), st.get("on"), st.get("jog"), st.get("text", "")[:40])]
+        time.sleep(0.1)
+    let_go = T.sim()["ms"]
+    jog_run.replies = replies
+    for _ in range(3):
+        T.post("/jog", x=0, z=0, c=0)
+        time.sleep(0.1)
+    time.sleep(1.5)
+    return trace(since), let_go
+
+
+def jog_profile(rows, let_go, col):
+    """From a jog_run record and a motor column (2 Z, 4 A1): ms to the first step, steps up to the let go, steps after
+    it, and the number of 50 ms windows without a step while held at full speed (between 0.5 s and the let go)."""
+    m0 = rows[0][col]
+    first = next((r[0] - rows[0][0] for r in rows if r[col] != m0), None)
+    at = next((r[col] for r in rows if r[0] >= let_go), rows[-1][col])
+    held = [r for r in rows if rows[0][0] + 500 <= r[0] < let_go]
+    gaps = 0
+    for k in range(0, len(held) - 50, 50):
+        if held[k][col] == held[k + 50][col]:
+            gaps += 1
+    return first, at - m0, rows[-1][col] - at, gaps
+
+
+def lathe_jog_like_gcode_checks():
+    """Firmware 1.72 (Marios's H4, 2026-12-20: the gamepad's jog in a lathe mode "must behave exactly as the GCODE
+    jog"): with the H4 OFF in a lathe mode the app's jog is GCODE mode's jog (the step generator's jog per axis). The
+    same gamepad (Z 600 mm/min and C 60 deg/s together for 1.5 s, then let go) in a lathe mode and in GCODE mode: C moves
+    on without pauses (1.70: pieces of 150 ms with a stop between them), Z and C start as soon, go as far and brake in
+    the same distance in both modes, and the lathe mode stays as it was."""
+    cfg = {i["k"]: i["v"] for i in __import__("json").loads(T.http(T.B + "/config")[1])["items"]}
+    spd = float(cfg["aSteps"]) * 10000.0 / float(cfg["aScrew"])   # C steps per degree
+    T.ctl("/spindle", rpm=0)
+    T.ctl("/spindle", cfollow=0)
+    lathe(mode=0, pitch=0, zl="", zr="", xl="", xr="")
+    time.sleep(0.5)
+    rows_l, go_l = jog_run(600, 3600, 1.5)
+    st = T.status()
+    zl, cl = jog_profile(rows_l, go_l, 2), jog_profile(rows_l, go_l, 4)
+    check(not st["on"] and st["mode"] == 0 and st["jog"] == 0 and not st.get("gcodeMode"),
+          "lathe jog like GCODE: afterwards H4 OFF, still mode %s, no jog running (%s)" % (st["mode"], st["jog"]))
+    check(cl[3] == 0 and zl[3] == 0, "lathe jog: Z and C move without pauses while held (50 ms windows without a step: Z %d, C %d)" % (zl[3], cl[3]))
+    # the same in GCODE mode
+    T.post("/cmd", **{"do": "gcode"})
+    end = time.time() + 3
+    while not T.status().get("gcodeMode") and time.time() < end:
+        time.sleep(0.1)
+    T.mdi("$X")
+    # the firmware's default pauses GCODE mode while the spindle stands (gcPause): the spindle turns for this run
+    T.ctl("/spindle", rpm=200)
+    time.sleep(0.5)
+    jog_run.seen = []
+    rows_g, go_g = jog_run(600, 3600, 1.5)
+    refused = jog_run.replies
+    print("GCODE jog, the H4 while held: %s; last events: %s" % (jog_run.seen, T.http(T.B + "/events")[1].strip().splitlines()[-4:]))
+    T.wait_idle(10)
+    T.ctl("/spindle", rpm=0)
+    check(not refused, "GCODE mode's jog taken (refusals: %s)" % refused)
+    zg, cg = jog_profile(rows_g, go_g, 2), jog_profile(rows_g, go_g, 4)
+    held_l, held_g = go_l - rows_l[0][0], go_g - rows_g[0][0]
+    for name, l, g, spu in (("Z", zl, zg, T.SPM["Z"]), ("C", cl, cg, spd)):
+        unit = "mm" if name == "Z" else "deg"
+        # the run lengths differ a little (the PC's timing): compare the travel per second held
+        rl, rg = abs(l[1]) / spu / (held_l / 1000.0), abs(g[1]) / spu / (held_g / 1000.0)
+        check(l[0] is not None and g[0] is not None and l[0] <= g[0] + 60,
+              "%s starts as soon in a lathe mode as in GCODE mode: %s ms / %s ms after the first request" % (name, l[0], g[0]))
+        check(abs(rl - rg) <= 0.1 * rg and (l[1] > 0) == (g[1] > 0),
+              "%s goes as far in a lathe mode as in GCODE mode: %.2f / %.2f %s per second held, the same way" % (name, rl, rg, unit))
+        bl, bg = abs(l[2]) / spu, abs(g[2]) / spu
+        check(abs(bl - bg) <= max(0.15 * bg, 0.1 if name == "Z" else 1.0),
+              "%s brakes the same after the let go: %.3f %s in a lathe mode, %.3f %s in GCODE mode" % (name, bl, unit, bg, unit))
+    code, text = T.http(T.B + "/lathe", "POST", b"mode=0", "application/x-www-form-urlencoded")
+    time.sleep(0.5)
+    check(T.status().get("gcodeMode") == 0, "back to a lathe mode (%d)" % code)
+    # ON refused while the lathe jog runs, the jog stops when the H4 turns ON elsewhere: not tested (the keypad)
+
+
 def lathe_speed_jog_checks():
     """Firmware 1.70 (Marios's H4, 2026-12-20: "in the lathe the gamepad is bad, the axes do not answer right, and when
     I let go of the buttons and L1 it goes on moving"): with the H4 OFF the app's held jog in a lathe mode is a speed
@@ -717,8 +810,9 @@ def lathe_speed_jog_checks():
     m2 = z_motor_mm()
     time.sleep(0.4)
     m3 = z_motor_mm()
-    check(abs(m2 - m1) <= 0.7 and m3 == m2,
-          "lathe held jog at 10 mm/s let go: Z went on %.3f mm after the stop (at most 0.7), then stood (%.3f)" % (abs(m2 - m1), m3 - m2))
+    # 1.72: GCODE mode's jog brakes from what it has prepared ahead; lathe_jog_like_gcode_checks compares it with GCODE mode
+    check(abs(m2 - m1) <= 2.0 and m3 == m2,
+          "lathe held jog at 10 mm/s let go: Z went on %.3f mm after the stop (at most 2.0), then stood (%.3f)" % (abs(m2 - m1), m3 - m2))
     # the app falls silent while moving (WiFi lost): stops by itself 0.3 s after the last request
     m0 = z_motor_mm()
     T.post("/jog", x=0, z=300, c=0)
