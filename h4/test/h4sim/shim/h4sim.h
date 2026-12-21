@@ -29,6 +29,7 @@
 #include <memory>
 
 // ------------------------------------------------------------------ attributes, basic types
+void simGcodeGap();  // sim.cpp: test/h4sim's /gap (a pause in taskGcode between the jog and cncService)
 #define IRAM_ATTR
 #define DRAM_ATTR
 #define RTC_NOINIT_ATTR

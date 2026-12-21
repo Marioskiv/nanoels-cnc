@@ -3093,6 +3093,9 @@ void taskGcode(void *param) {
     }
     homingService();                 // a move of Home All (before cncService)
     if (webJogService()) continue;   // a jog piece from the web page's gamepad (grbl.ino)
+#ifdef H4SIM
+    simGcodeGap(); // test/h4sim: a wider gap between the jog and cncService (the interrupt's timing on the real H4)
+#endif
     bool gotChar = false;
     if (mode != MODE_GCODE) {
       gcodeInitialized = false;

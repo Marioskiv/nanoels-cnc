@@ -108,6 +108,14 @@ int HardwareSerial::read() { return -1; }
 // ------------------------------------------------------------------ time
 unsigned long millis() { return (unsigned long)(nowNs() / 1000000); }
 unsigned long micros() { return (unsigned long)(nowNs() / 1000); }
+// A pause in taskGcode between the jog and cncService (/gap?us=): the step interrupt then ends a braking in that gap
+// nearly every time, as it may on the real H4 (firmware 1.72's lathe jog ran on there, never in the plain sim).
+static std::atomic<int> simGapUs{0};
+void simGcodeGap() {
+  int us = simGapUs.load();
+  if (us > 0) std::this_thread::sleep_for(std::chrono::microseconds(us));
+}
+
 int64_t esp_timer_get_time() { return nowNs() / 1000; }
 uint32_t esp_cpu_get_cycle_count() { return (uint32_t)(nowNs() * 240 / 1000); }
 void delay(unsigned long ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
@@ -1088,6 +1096,8 @@ static void controlServer() {
         std::lock_guard<std::mutex> g(keyLock);
         if (down.empty() || down == "1") keyEvents.push_back(code7 | 128);
         if (down.empty() || down == "0") keyEvents.push_back(code7);
+      } else if (r.path == "/gap") {
+        simGapUs = atoi(qarg(q, "us").c_str());
       } else if (r.path == "/spindle") {
         spindleNow();
         std::string cf = qarg(q, "cfollow");
