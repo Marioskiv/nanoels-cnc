@@ -419,6 +419,28 @@ async function waitIdle(timeoutMs = 60000) {
       ok(/^(Now|Τώρα): [0-9.]+ steps per (degree|mm)/.test(c.now), 'the page shows what the axis has now: "' + c.now + '"');
       await page.evaluate(() => loadCfg());
     }
+    {
+      // app 2.02: C's maximum speed also in chuck and motor turns per minute; typing either sets the degrees / s
+      const c = await page.evaluate(async () => {
+        await loadCfg();
+        await new Promise((r) => setTimeout(r, 300));
+        const got = () => [$('c_aSpeed').value, $('c_aSpeedRpm').value, $('c_aSpeedMot').value].join('|');
+        const sp = $('d_a_spr'); sp.value = 3200; sp.dispatchEvent(new Event('input', {bubbles: true}));
+        const r = [got(), $('c_aSpeedNote').textContent];
+        $('c_aSpeedRpm').value = 30; $('c_aSpeedRpm').dispatchEvent(new Event('change'));
+        r.push(got(), $('c_aSpeed').classList.contains('changed'));
+        $('c_aSpeedMot').value = 1238.4; $('c_aSpeedMot').dispatchEvent(new Event('change'));
+        r.push(got());
+        const el = $('c_aSpeed'); el.value = 90; el.dispatchEvent(new Event('input', {bubbles: true}));
+        r.push(got());
+        await loadCfg();
+        return r;
+      });
+      ok(c[0] == '360|60|619.2' && /30245|30246|33024 steps\/s|3200/.test(c[1]), 'C maximum 360°/s = 60 chuck rpm = 619.2 motor rpm (3200 steps per motor turn): ' + c[0] + ' "' + c[1] + '"');
+      ok(c[2] == '180|30|309.6' && c[3] === true, 'C 30 chuck rpm typed: maximum 180°/s, motor 309.6 rpm, marked changed: ' + c[2]);
+      ok(c[4] == '720|120|1238.4', 'C 1238.4 motor rpm typed: maximum 720°/s, 120 chuck rpm: ' + c[4]);
+      ok(c[5] == '90|15|154.8', 'C maximum 90°/s typed: 15 chuck rpm, 154.8 motor rpm: ' + c[5]);
+    }
     // 12b. app 1.72: the stick's speed curve beyond the dead zone: a small push slow, full travel the same top speed
     {
       const c = await page.evaluate(() => { const d = 0.35, at = n => gpDz(d + n * (1 - d), d); return [at(0.1), at(0.5), at(1), gpDz(0.2, d), -at(1) == gpDz(-1, d)]; });

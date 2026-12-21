@@ -864,7 +864,31 @@ function cfgField(it){const id='c_'+it.k,u=unitText(it);let inp;
  let h=`<div class="cfgi${adv}"><div class="fr${it.t=='b'?' chk':''}"><label for="${id}">${hb}${cfgText(it)}${u?' ('+u+')':''}</label>${inp}</div><div class="small ch" id="ch_${it.k}"></div>`;
  // X: how to put the router on the chuck centre with HOME_OFFSET (the owner does it by hand, 2026-11-22)
  if(it.k=='hxOff')h+=`<div class="small" id="hxHelp"></div>`;
+ if(it.k=='aSpeed'&&drvRot('a'))h+=aSpdHtml();
  return h+'</div>'}
+// app 2.02 (Marios 2026-12-21: "this setting also where I put the limit speed, to show the step motor's speed and the
+// chuck's speed after the gearbox"): C's maximum speed also in chuck turns per minute and motor turns per minute (the
+// motor's from the steps it gets and the driver's steps per motor turn in "Drive of the axis"). Typing either sets the
+// maximum speed in degrees / s (as the gamepad's C speed, app 2.00).
+function aSpdHtml(){const f=(id,en,el)=>`<div class="fr"><label for="${id}">${cnT(en,el)}</label><input type="number" step="any" min="0" id="${id}"></div>`;
+ return f('c_aSpeedRpm','= chuck turns per minute (after the gearbox)','= στροφές τσοκ ανά λεπτό (μετά το μειωτήρα)')
+  +f('c_aSpeedMot','= motor turns per minute','= στροφές μοτέρ ανά λεπτό')+`<div class="small" id="c_aSpeedNote"></div>`}
+const aR=(v,d)=>{const m=Math.pow(10,d);return Math.round(v*m)/m};
+function aSpr(){const v=drvNum('a','spr');return v>0?v:((drvMem.a||{}).spr>0?+drvMem.a.spr:null)}
+function aSpdShow(skip){const el=$('c_aSpeed');if(!el||!$('c_aSpeedRpm'))return;const ds=parseFloat(el.value),k=spu('a'),spr=aSpr();
+ if(!(ds>0)||!(k>0)){if(skip!='rpm')$('c_aSpeedRpm').value='';if(skip!='mot')$('c_aSpeedMot').value='';return}
+ if(skip!='rpm')$('c_aSpeedRpm').value=aR(ds/6,2);
+ if(skip!='mot')$('c_aSpeedMot').value=spr?aR(ds*k/spr*60,1):'';
+ $('c_aSpeedMot').disabled=!spr;
+ $('c_aSpeedNote').textContent=spr?cnT(`${aR(ds*k,0)} steps/s to the motor, ${spr} steps per motor turn (Drive of the axis).`,`${aR(ds*k,0)} βήματα/s στο μοτέρ, ${spr} βήματα ανά στροφή μοτέρ (Μετάδοση).`)
+  :cnT('For the motor\'s speed write the driver steps per motor turn in Drive of the axis above.','Για τις στροφές του μοτέρ γράψε πάνω, στη Μετάδοση, τα βήματα του driver ανά στροφή μοτέρ.')}
+// a speed typed in turns: the maximum speed in degrees / s, as if typed there (its change event: marked, asked if risky)
+function aSpdFrom(which){const k=spu('a'),spr=aSpr(),v=parseFloat($(which=='rpm'?'c_aSpeedRpm':'c_aSpeedMot').value);
+ if(!(v>0)||!(k>0))return;const ds=which=='rpm'?v*6:(spr?v/60*spr/k:NaN);if(!(ds>0))return;
+ const el=$('c_aSpeed');el.value=+ds.toPrecision(7);el.dispatchEvent(new Event('change'));aSpdShow(which)}
+function aSpdInit(){if(!$('c_aSpeedRpm'))return;
+ $('c_aSpeedRpm').addEventListener('change',()=>{aSpdFrom('rpm');aSpdShow()});$('c_aSpeedMot').addEventListener('change',()=>{aSpdFrom('mot');aSpdShow()});
+ $('cfg').addEventListener('input',e=>{if(e.target.id!='c_aSpeedRpm'&&e.target.id!='c_aSpeedMot')aSpdShow()});aSpdShow()}
 // app 1.98: what each machine setting does, when to change it and what goes wrong (Marios 2026-12-19: "anyone must
 // understand what each setting does"). [English, Greek]. ADV: shown only with "Advanced"; RISK: asks before a change.
 const CFGH={
@@ -960,7 +984,7 @@ function renderCfg(){const ax={z:[],x:[],a:[]},groups={};cfgI18n(Object.values(C
     if(el.type=='checkbox')el.checked=!!el.dataset.was;else el.value=el.dataset.was;return}}
    el.dataset.was=el.type=='checkbox'?(el.checked?'1':''):el.value;el.classList.add('changed');cfgMark(it)})});
  cfgAdvSet(cfgAdvOn());
- if($('c_hxOff'))$('c_hxOff').addEventListener('input',hxHelpShow);hxHelpShow();for(const p of 'zxa')drvNow(p);parList();setList()}
+ if($('c_hxOff'))$('c_hxOff').addEventListener('input',hxHelpShow);hxHelpShow();for(const p of 'zxa')drvNow(p);aSpdInit();parList();setList()}
 async function loadCfg(){try{const r=await fetch('/config');cfg=await r.json();renderCfg()}catch(e){$('cfg').textContent='Could not load the settings.'}}
 async function saveCfg(){if(!cfg)return;const q=new URLSearchParams();
  for(const it of cfg.items){const el=$('c_'+it.k);let v;
