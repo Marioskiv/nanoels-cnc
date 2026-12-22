@@ -16,7 +16,8 @@
 static uint32_t runningLine = 0;
 uint32_t cnc_st_current_line() { return runningLine; }
 #define CNC_LINE_RING 128
-struct CncRingLine { uint32_t no; char text[44]; };
+struct CncRingLine { uint32_t no; int endPos; char text[44]; };
+static int gcodeProgramCharIndex = 0;
 CncRingLine cncLineRing[CNC_LINE_RING];
 #include "exec_funcs.inc"
 

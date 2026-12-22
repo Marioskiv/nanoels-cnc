@@ -152,6 +152,12 @@ def run_checks():
     check(s["fw"] == fw and s["state"] == "Idle", "starts: /status answers, firmware %s, Idle" % s["fw"])
     check(any(line.strip() for line in sim()["lcd"]), "the LCD shows the H4's screen: %s" % sim()["lcd"][0].strip())
 
+    # a program runs on without the app (firmware 1.77); the tests below want the pause: 3 s, as until 1.76
+    link = [i for i in json.loads(http(B + "/config")[1])["items"] if i["k"] == "cncLink"][0]["v"]
+    code, text = post("/config", cncLink="3")
+    st = wait_back()
+    check(link == 0 and code == 200 and st is not None, "a lost connection does not pause a program unless set (cncLink %s); set to 3 s: %s" % (link, text.strip()[:60]))
+
     lathe_mode_checks()
 
     # MDI moves with the spindle turning (the default pauses G-code while it stands)
@@ -437,6 +443,7 @@ def home_one_checks():
           "MDI $HZ: Z at HOME (%s), X not moved (%d %s)" % (st.get("mz"), code, text.strip()))
     zero_after_home_checks()
     comment_checks()
+    progress_checks()
 
 
 def zero_after_home_checks():
@@ -480,6 +487,36 @@ def comment_checks():
     time.sleep(1)
     s = wait_idle()
     check(abs(s["x"] - 2) < 0.002, "a '(' in a ; comment is only text: the program runs to X %s" % s["x"])
+
+
+def progress_checks():
+    # firmware 1.77: the progress is the line that runs, not the line read (up to 64 moves ahead)
+    wait_idle()
+    n = 80
+    text = "G21 G90\n" + "".join("G1 X%d F600\n" % (1 + i % 2) for i in range(n)) + "M2\n"
+    upload("prog.ngc", text)
+    seen, before = [], None
+    for run in (1, 2):
+        post("/cmd", **{"do": "start", "name": "prog.ngc"})
+        t0, first, worst = time.time(), None, 0.0
+        while time.time() - t0 < 6:
+            s = status()
+            if s["running"] and s["lineNo"] and s["state"] == "Run" and s["progress"] > 0:
+                if first is None:
+                    first = s["progress"]
+                worst = max(worst, abs(s["progress"] - s["lineNo"] / (n + 2.0)))
+                seen.append(s["progress"])
+            time.sleep(0.1)
+        s = status()
+        check(s["running"] and first is not None and first < 0.15 and worst < 0.05 and first < s["progress"] < 0.8,
+              "progress of run %d follows the motion: first %s, off by at most %.3f, after 6 s %s at line %s of %d" %
+              (run, first, worst, s["progress"], s["lineNo"], n + 2))
+        if run == 1:
+            post("/cmd", **{"do": "stop"})
+            s = wait_idle()
+            check(0.02 < s["progress"] < 0.8, "stopped: the progress stays where it was (%s)" % s["progress"])
+    s = wait_idle(180)
+    check(s["progress"] == 1, "at the end of the program: %s" % s["progress"])
 
 
 def lathe_mode_checks():
@@ -588,9 +625,13 @@ def jog_reverse_checks():
 
 class Ws:
     """A WebSocket client (RFC 6455), as the app's page and gamepad open one to the H4's port 81 (firmware 1.48)."""
-    def __init__(self, port, key=b"dGhlIHNhbXBsZSBub25jZQ==", extra=b""):
+    def __init__(self, port, key=b"dGhlIHNhbXBsZSBub25jZQ==", extra=b"", rcvbuf=0):
         import socket
-        self.s = socket.create_connection(("127.0.0.1", port), timeout=5)
+        self.s = socket.socket()
+        if rcvbuf:
+            self.s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, rcvbuf)
+        self.s.settimeout(5)
+        self.s.connect(("127.0.0.1", port))
         self.s.sendall(b"GET / HTTP/1.1\r\nHost: h4\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
                        (b"Sec-WebSocket-Key: " + key + b"\r\n" if key else b"") + extra + b"Sec-WebSocket-Version: 13\r\n\r\n")
         self.buf = b""
@@ -667,6 +708,27 @@ def ws_checks():
             got = f[1]
             break
     check(got == b"hi", "ping answered with pong")
+    # a device that takes nothing (a tablet at the edge of the WiFi) does not hold up the others (firmware 1.77)
+    stuck = Ws(PORT + 2, rcvbuf=2048)
+    stuck.send('{"t":"sub"}')
+    t0 = last = time.time()
+    gap, n, slowest = 0.0, 0, 0.0
+    while time.time() - t0 < 12:
+        f = w.recv(3)
+        now = time.time()
+        if f and f[0] == 1:
+            gap, last, n = max(gap, now - last), now, n + 1
+        w.send('{"t":"alive"}')
+        try:
+            stuck.send('{"t":"alive"}')
+        except OSError:
+            pass
+        if n % 20 == 0:
+            a = time.time()
+            status()
+            slowest = max(slowest, time.time() - a)
+    check(n > 90 and gap < 0.6 and slowest < 0.6, "one device takes nothing for 12 s: the other gets %d states, longest gap %.2f s, /status at most %.2f s" % (n, gap, slowest))
+    stuck.close()
     # the gamepad's jog on the link: X 120 mm/min for 1.2 s
     mdi("G90 G0 X5 Z-5")
     wait_idle()
