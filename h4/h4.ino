@@ -184,7 +184,7 @@ const bool WIFI_ENABLED = true; // web page on the controller: G-code files, sta
 #define SOFTWARE_VERSION 12
 // Version of this CNC fork's firmware: the app compares it with the newest "firmware-v..." release on GitHub.
 // Raise it with every firmware change that is released.
-#define FW_VERSION "1.73"
+#define FW_VERSION "1.74"
 
 // To be changed whenever a different PCB / encoder / stepper / ... design is used.
 #define HARDWARE_VERSION 4
@@ -829,6 +829,12 @@ const char* wifiDisplayLine() {
 }
 const char* volatile cncFaultText = "";
 volatile bool homingRequest = false, homingAbort = false, homingActive = false, homeCheckRequest = false;
+// Firmware 1.74: which axes the asked homing homes (homing.ino homingAsk): one axis alone, or HOME_ALL.
+#define HOME_X 1
+#define HOME_Z 2
+#define HOME_C 4
+#define HOME_ALL 7
+volatile uint8_t homingAxes = HOME_ALL;
 Axis* volatile homingWatchAxis = NULL; // the step interrupt stops when this axis's switch reaches homingWantActive
 volatile bool homingWantActive = false, homingHit = false;
 volatile long homingHitPos = 0;
@@ -1598,7 +1604,7 @@ void taskMoveZ(void *param) {
       appStepMove(&z);
       continue;
     }
-    if (latheJogRunning) {  // the app's held jog in a lathe mode: the step interrupt moves the axes (1.72)
+    if (latheJogRunning || (homingActive && mode != MODE_GCODE)) {  // the app's held jog in a lathe mode (1.72), homing one axis (1.74): the step interrupt moves the axes
       getAndResetPulses(&z);  // a handwheel turned meanwhile does not move it afterwards
       taskYIELD();
       continue;
@@ -1713,7 +1719,7 @@ void taskMoveX(void *param) {
       appStepMove(&x);
       continue;
     }
-    if (latheJogRunning) {  // the app's held jog in a lathe mode: the step interrupt moves the axes (1.72)
+    if (latheJogRunning || (homingActive && mode != MODE_GCODE)) {  // the app's held jog in a lathe mode (1.72), homing one axis (1.74): the step interrupt moves the axes
       getAndResetPulses(&x);  // a handwheel turned meanwhile does not move it afterwards
       taskYIELD();
       continue;
@@ -2765,7 +2771,9 @@ void homingService() {
       if (d < 0 && slack < b) cnc_plan_buffer_backlash(i, b - slack, true, 0);
       if (d > 0 && slack > 0) cnc_plan_buffer_backlash(i, slack, false, 0);
     }
-    cnc_plan_buffer_line(t, homingCmdMmS * 60, 0, 0);
+    // firmware 1.74: the speeds of the settings, whatever the feed override is (as grblHAL): at 200 % the switch was
+    // met and measured at twice its speed
+    cnc_plan_buffer_line(t, homingCmdMmS * 60, CNC_COND_NO_OVERRIDE, 0);
   }
   homingCmd = 0;
 }
@@ -4035,6 +4043,13 @@ void setIsOnFromLoop(bool on) {
       return;
     }
   }
+  // firmware 1.74: the step interrupt moves the axes in a lathe mode (homing one axis, the app's jog): the positions are
+  // not re-based under it (markOrigin below); the homing and the jog end by themselves (homingAbort, latheJogStopNow)
+  if (!on && mode != MODE_GCODE && (homingActive || latheJogRunning)) return;
+  if (on && mode != MODE_GCODE && (homingActive || homingRequest)) {  // an operation starts only once the axis is homed
+    beepFlag = true;
+    return;
+  }
   if (on && latheJogRunning) {
     // firmware 1.72: the app's jog in a lathe mode still runs or brakes (the step interrupt moves the axes): ON when stopped
     beepFlag = true;
@@ -4434,6 +4449,13 @@ void processKeypadEvent() {
     buttonOffPressed = isPress;
     if (isPress) latheJogStopNow(); // firmware 1.73: OFF ends the app's lathe jog (grbl.ino)
     isPress ? buttonOnOffPress(false) : buttonOffRelease();
+  }
+
+  // firmware 1.74: while an axis is being homed only OFF acts (a key that sets a zero, a pitch or a mode would move the
+  // origin the switch point is measured from); letting a key go always counts
+  if (isPress && keyCode != B_OFF && (homingActive || homingRequest)) {
+    beep();
+    return;
   }
 
   if (mode == MODE_GCODE && isOn) {

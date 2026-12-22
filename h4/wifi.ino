@@ -230,8 +230,11 @@ void handleMdi() {
     server.send(200, "text/plain", "Unlocked: moves are allowed before Home All. Take care.");
     return;
   }
-  if (line.equalsIgnoreCase("$H")) { // Home All, as in Grbl
-    if (mode != MODE_GCODE) {
+  String upper = line;
+  upper.toUpperCase();
+  uint8_t homeAxes = homingAxesOf(upper.c_str());
+  if (homeAxes) { // $H Home All, $HX / $HZ / $HC one axis, as in Grbl
+    if (mode != MODE_GCODE && homeAxes == HOME_ALL) {
       server.send(409, "text/plain", NOT_GCODE_TEXT);
       return;
     }
@@ -247,8 +250,13 @@ void handleMdi() {
       server.send(409, "text/plain", "No home switch is set up (Machine settings).");
       return;
     }
-    homingRequest = true;
-    server.send(200, "text/plain", "Home All");
+    const char* refusal = homingRefusal(homeAxes);
+    if (refusal != NULL) {
+      server.send(409, "text/plain", refusal);
+      return;
+    }
+    homingAsk(homeAxes);
+    server.send(200, "text/plain", homeAxes == HOME_ALL ? String("Home All") : String("Home ") + upper.substring(2));
     return;
   }
   if (line.length() == 0 || line.length() >= sizeof(mdiProgram) - 2 || line.indexOf('\n') >= 0 || line.indexOf('\r') >= 0) {
@@ -624,11 +632,18 @@ void handleCommand() {
     cncLog(on ? "Axes ON" : "Axes OFF: the motors are free");
     server.send(200, "text/plain", on ? "Axes ON" : "Axes OFF: the motors are free");
   } else if (what == "home") {
+    // axis=x | z | c: that axis alone, in any mode (firmware 1.74); without it Home All, in GCODE mode
+    String ax = server.arg("axis");
+    uint8_t axes = ax.length() == 0 ? HOME_ALL : (ax == "x" ? HOME_X : (ax == "z" ? HOME_Z : (ax == "c" ? HOME_C : 0)));
+    if (axes == 0) {
+      server.send(400, "text/plain", "axis x, z or c");
+      return;
+    }
     if (emergencyStop != ESTOP_NONE) { // nothing moves after an emergency stop (the web server keeps answering since 1.38)
       server.send(409, "text/plain", "Emergency stop: restart the controller.");
       return;
     }
-    if (mode != MODE_GCODE) {
+    if (mode != MODE_GCODE && axes == HOME_ALL) {
       server.send(409, "text/plain", NOT_GCODE_TEXT);
       return;
     }
@@ -645,8 +660,14 @@ void handleCommand() {
       return;
     }
     if (refuseWhileRunning()) return;
-    homingRequest = true;
-    server.send(200, "text/plain", "Home All");
+    const char* refusal = homingRefusal(axes);
+    if (refusal != NULL) {
+      server.send(409, "text/plain", refusal);
+      return;
+    }
+    homingAsk(axes);
+    ax.toUpperCase();
+    server.send(200, "text/plain", axes == HOME_ALL ? String("Home All") : String("Home ") + ax);
   } else if (what == "homecheck") {
     if (emergencyStop != ESTOP_NONE) {
       server.send(409, "text/plain", "Emergency stop: restart the controller.");

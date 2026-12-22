@@ -371,7 +371,7 @@ void grblSystemCommand(int ch, const char* text) {
   String up = cmd;
   up.toUpperCase();
   if (up == "$") {
-    grblWriteLine(ch, "[HLP:$$ $# $G $I $N $x=val $Nx=line $J=line $SLP $C $X $H ~ ! ? ctrl-x]");
+    grblWriteLine(ch, "[HLP:$$ $# $G $I $N $x=val $Nx=line $J=line $SLP $C $X $H $HX $HZ $HC ~ ! ? ctrl-x]");
     grblWriteLine(ch, "ok");
   } else if (up == "$$") {
     grblSettings(ch);
@@ -394,7 +394,8 @@ void grblSystemCommand(int ch, const char* text) {
     cncHomeOverride = true;
     grblWriteLine(ch, "[MSG:Caution: Unlocked]");
     grblWriteLine(ch, "ok");
-  } else if (up == "$H") {
+  } else if (homingAxesOf(up.c_str())) {
+    uint8_t axes = homingAxesOf(up.c_str());  // $H all, $HX / $HZ / $HC one axis (homing.ino)
     if (!homingConfigured()) {
       grblWriteLine(ch, "[MSG:No home switch is set up (Machine settings)]");
       grblWriteLine(ch, "error:5");
@@ -404,17 +405,22 @@ void grblSystemCommand(int ch, const char* text) {
       grblWriteLine(ch, "error:8");
       return;
     }
-    homingRequest = true;
+    homingAsk(axes);
     unsigned long t0 = millis();
     while ((homingRequest || homingActive) && millis() - t0 < 600000) {
       if (GRBL_ON_USB) {
         while (Serial.available() > 0 && grblRoomFor(0)) grblInput(0, Serial.read());  // ? ! ctrl-x meanwhile
       }
-      vTaskDelay(10);
+      // firmware 1.74: this runs in taskGcode, which has made the homing moves since 1.60: it must go on doing so here
+      // ($H of a sender waited for a homing that waited for this task, until the 10 minutes were over)
+      homingService();
+      cncService();
+      vTaskDelay(1);
     }
-    bool ok = (!HOME_X_USE || x.homed) && (!HOME_Z_USE || z.homed);
+    bool allHomed = (!HOME_X_USE || x.homed) && (!HOME_Z_USE || z.homed);
+    bool ok = axes == HOME_X ? x.homed : (axes == HOME_Z ? z.homed : (axes == HOME_C ? a1.homed : allHomed));
     if (ok) {
-      cncHomeOverride = false;
+      if (allHomed) cncHomeOverride = false;
       grblWriteLine(ch, "ok");
     } else {
       grblWriteLine(ch, "ALARM:9");

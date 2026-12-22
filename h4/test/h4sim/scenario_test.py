@@ -337,6 +337,96 @@ def homing_checks():
     wait_idle()
     st = status()
     check(code == 200 and abs(st.get("mx", 99) - 5) < 0.002, "after Home All: G53 G0 X5 -> machine X %s (%d %s, %s)" % (st.get("mx"), code, text.strip()[:80], st.get("status", "")[:60]))
+    home_one_checks()
+
+
+def wait_homed(timeout=60):
+    end = time.time() + timeout
+    time.sleep(0.4)
+    st = status()
+    while time.time() < end and st.get("homing"):
+        time.sleep(0.2)
+        st = status()
+    return st
+
+
+def home_one_checks():
+    # firmware 1.74: one axis homed alone, in GCODE and in the lathe modes (after homing_checks: X, Z, C homed, X at 5)
+    mdi("G53 G0 Z-3")
+    wait_idle()
+    m0 = sim()["motors"]
+    for _ in range(10):
+        post("/cmd", **{"do": "ovr", "code": 145})  # feed override 200 %: homing keeps the speeds of the settings
+    time.sleep(0.2)
+    fo = status().get("fo")
+    code, text = post("/cmd", **{"do": "home", "axis": "x"})
+    st = wait_homed()
+    m1 = sim()["motors"]
+    check(code == 200 and st["homed"] == [1, 1, 1] and abs(st.get("mx", 99)) < 0.002 and abs(st.get("mz", 99) + 3) < 0.004 and
+          m1["Z"] == m0["Z"], "Home X alone: X at HOME (machine %s), Z not moved (%s), all still homed %s (%d %s)" %
+          (st.get("mx"), st.get("mz"), st["homed"], code, text.strip()))
+    latch = [l for l in http(B + "/events")[1].splitlines() if "Home X latch" in l][-1]
+    got = float(re.search(r"got ([0-9.]+)", latch).group(1))
+    check(fo == 200 and abs(got - 0.5) < 0.06, "with the feed override at %s %% the latch keeps its speed (%s)" % (fo, latch[-70:]))
+    post("/cmd", **{"do": "ovr", "code": 144})
+
+    # a lathe mode: refused while the spindle turns; then X alone, the mode and the lathe zero stay; Home All refused
+    wait_idle()
+    code, text = http(B + "/lathe?mode=4", "POST", b"")
+    time.sleep(0.4)
+    check(code == 200 and status()["gcodeMode"] == 0, "to a lathe mode (%d %s)" % (code, text.strip()))
+    code, text = post("/cmd", **{"do": "home", "axis": "x"})
+    check(code == 409 and "spindle" in text, "lathe mode, spindle turning: Home X refused (%d %s)" % (code, text.strip()))
+    ctl("/spindle", rpm=0)
+    time.sleep(0.5)
+    code, text = http(B + "/lathe?do=goto&axis=x&v=%.3f" % (status()["x"] - 4), "POST", b"")
+    time.sleep(4)
+    s0, m0 = status(), sim()["motors"]
+    code2, text2 = post("/cmd", **{"do": "home"})
+    check(code == 200 and code2 == 409, "lathe mode: X moved 4 mm (%d), Home All refused as before (%d)" % (code, code2))
+    code, text = post("/cmd", **{"do": "home", "axis": "x"})
+    time.sleep(0.3)
+    # nothing may start or move the origins meanwhile
+    c3, t3 = http(B + "/lathe?do=start", "POST", b"")
+    c4, t4 = http(B + "/lathe?do=x0", "POST", b"")
+    post("/key", code=23)   # a mode key: ignored while homing
+    s1 = wait_homed()
+    m1 = sim()["motors"]
+    moved = (m1["X"] - m0["X"]) / (SIGN["X"] * SPM["X"])
+    tol = BACKLASH["X"] / SPM["X"] + 0.003
+    check(code == 200 and s1["homed"][0] == 1 and abs(s1.get("mx", 99)) < 0.002 and s1["gcodeMode"] == 0 and s1["mode"] == s0["mode"],
+          "lathe mode, Home X: machine X %s, mode kept (%s, %d %s)" % (s1.get("mx"), s1["mode"], code, text.strip()))
+    dx = s1["x"] - s0["x"]
+    check(m1["Z"] == m0["Z"] and abs(abs(dx) - abs(moved)) <= tol,
+          "and the lathe zero stayed on the part: shown X moved %.3f, the motor %.3f mm; Z stood" % (dx, moved))
+    check(c3 == 409 and c4 == 409, "START and X0 refused while X is homed (%d %s, %d)" % (c3, t3.strip()[:50], c4))
+
+    # STOP in the middle: it stops, X is not homed, Z still is; then again to the end
+    code, text = post("/cmd", **{"do": "home", "axis": "x"})
+    time.sleep(0.8)
+    post("/cmd", **{"do": "stop"})
+    time.sleep(0.8)
+    a = sim()["motors"]["X"]
+    st = status()
+    time.sleep(0.8)
+    b = sim()["motors"]["X"]
+    check(a == b and st["homed"][:2] == [0, 1] and not st.get("homing") and st["estop"] == 0,
+          "STOP during Home X: stands (%d %d), homed %s" % (a, b, st["homed"]))
+    post("/cmd", **{"do": "home", "axis": "x"})
+    st = wait_homed()
+    check(st["homed"][:2] == [1, 1] and abs(st.get("mx", 99)) < 0.002, "Home X again: machine X %s, homed %s" % (st.get("mx"), st["homed"]))
+    code, text = post("/cmd", **{"do": "home", "axis": "q"})
+    check(code == 400, "an unknown axis: refused (%d %s)" % (code, text.strip()))
+    # back in GCODE mode the machine X is the same, and G53 X0 does not move it
+    post("/cmd", **{"do": "gcode"})
+    ctl("/spindle", rpm=500)
+    time.sleep(0.6)
+    wait_idle()
+    m0 = sim()["motors"]
+    code, text = mdi("$HZ")
+    st = wait_homed()
+    check(code == 200 and st["homed"][:2] == [1, 1] and abs(st.get("mz", 99)) < 0.004 and sim()["motors"]["X"] == m0["X"],
+          "MDI $HZ: Z at HOME (%s), X not moved (%d %s)" % (st.get("mz"), code, text.strip()))
 
 
 def lathe_mode_checks():

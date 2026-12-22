@@ -333,7 +333,7 @@ telnet / WiFi connection to the H4's address, port 23), and on USB when *USB spe
 (Machine settings; then the old H4 USB protocol is off). A sender sees the start message, `ok` / `error:N` for
 every line (look-ahead: `ok` as soon as a line is planned), the real-time commands `?` `!` `~` Ctrl-X and jog
 cancel, the status report `<Idle|WPos:X,0,Z,C|Bf:..|FS:..>` (Y is always 0), `$$` `$#` `$G` `$I` `$N`, `$X`
-(run without Home All), `$H` (Home All), `$J=` jogs and `ALARM:1` for a limit or a driver alarm. The G-code goes
+(run without Home All), `$H` (Home All), `$HX` `$HZ` `$HC` (one axis), `$J=` jogs and `ALARM:1` for a limit or a driver alarm. The G-code goes
 to the same interpreter as files. Machine settings are changed on the web page, not with `$x=` (a sender gets
 `error:3` and a message). **Feed and rapid overrides** work as in Grbl 1.1 (real-time bytes `0x90`-`0x94` feed
 100 % / +10 / -10 / +1 / -1, range 10-200 %; `0x95`-`0x97` rapids 100 / 50 / 25 %; `Ov:` in the status report):
@@ -510,6 +510,13 @@ safer still, as a broken wire then reads as pressed), leaving it slowly (latch),
 A1 (C) takes machine 0 where it stands. Soft limits (`MIN_LIMIT` / `MAX_LIMIT`, machine coordinates) then
 hold for programs and for jogging. With *Programs start only after Home All* a program does not start before.
 OFF or STOP stops homing. After an emergency stop by cutting the drivers' power, home again.
+**One axis alone** (firmware 1.74, app 2.03: *Home* → Home X / Home Z / Home C; `$HX`, `$HZ`, `$HC`;
+`POST /cmd?do=home&axis=x`), as LinuxCNC's *Home Axis* and Haas's HOME G28 with an axis letter: the same search,
+latch and move to `HOME` for that axis; the others do not move and keep their homing. It works in GCODE mode and in the
+lathe modes (with the H4 OFF and the spindle standing); the lathe modes and their zeros on the part stay as they are.
+X may pass the chuck centre on the way to its switch: the tool must be clear of the part. Home C moves nothing (machine
+0 where it stands). Programs still start only once every axis with a switch is homed. The feed override does not
+change the homing speeds (1.74).
 Since firmware 1.60 Home All moves like a program, as grblHAL and FluidNC home: every move is planned with the axis's
 acceleration and its steps come from the step interrupt, which also stops the move the moment the switch (debounced,
 0.5 ms) is pressed or released; 250 ms pause between the moves. Until 1.59 loop() made these steps, and its pauses

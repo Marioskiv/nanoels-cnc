@@ -209,6 +209,17 @@ async function waitIdle(timeoutMs = 60000) {
     ok(s && s.homed && s.homed[0] && s.homed[1], 'Home All from the page: X and Z homed (' + JSON.stringify(s && s.homed) + ')');
     ok(Math.abs(m.X - xHome) <= BL.X + 3 && Math.abs(m.Z - zHome) <= BL.Z + 3,
       'after Home All the motors are where the switches put them: X ' + m.X + ' (about ' + xHome + '), Z ' + m.Z + ' (about ' + zHome + ')');
+    // 2a. app 2.03 / firmware 1.74: one axis alone, from the Home button's window
+    await page.evaluate(() => homeSheet());
+    const homeBtns = await page.evaluate(() => [...document.querySelectorAll('#shBody button')].map(b => b.textContent));
+    ok(homeBtns.some(t => /Home All/.test(t)) && homeBtns.some(t => /✓ Home X/.test(t)) && homeBtns.some(t => /✓ Home Z/.test(t)),
+      'the Home window offers all and each axis, with what is homed: ' + JSON.stringify(homeBtns));
+    await page.evaluate(() => [...document.querySelectorAll('#shBody button')].find(b => /Home X/.test(b.textContent)).click());
+    await new Promise(r => setTimeout(r, 700));
+    s = await waitIdle(90000);
+    const mOne = (await sim()).motors;
+    ok(s && s.homed[0] && s.homed[1] && mOne.Z === m.Z && Math.abs(mOne.X - xHome) <= BL.X + 3,
+      'Home X from the window: X ' + mOne.X + ' (about ' + xHome + '), Z did not move (' + m.Z + ' -> ' + mOne.Z + ')');
 
     // 3. MDI on the page (the Program screen)
     await page.evaluate(() => tab('program'));
