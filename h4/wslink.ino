@@ -44,8 +44,8 @@ static uint8_t wsOut[4096];
 // lost packet is sent again to ONE device; the page, the gamepad and every request of the others stood still meanwhile
 // (measured on the owner's H4: 2.4 s without a push while ping answered in 5 ms) and the H4 believed the app was gone.
 // Returns how much went, or -1 when the connection is broken.
-static int wsGive(WsLink& l, const uint8_t* b, size_t n) {
-  int r = send(l.c.fd(), b, n, MSG_DONTWAIT | MSG_NOSIGNAL);
+int wsGive(int i, const uint8_t* b, size_t n) {
+  int r = send(wsLinks[i].c.fd(), b, n, MSG_DONTWAIT | MSG_NOSIGNAL);
   if (r >= 0) return r;
   return errno == EAGAIN || errno == EWOULDBLOCK || errno == ENOBUFS || errno == ENOMEM ? 0 : -1;
 }
@@ -54,7 +54,7 @@ void wsClose(int i) {
   WsLink& l = wsLinks[i];
   if (l.open && l.rest == nullptr) {
     size_t n = ws_frame(wsOut, sizeof(wsOut), WS_OP_CLOSE, (const uint8_t*)"\x03\xe8", 2);  // 1000: normal
-    if (n) wsGive(l, wsOut, n);
+    if (n) wsGive(i, wsOut, n);
   }
   free(l.rest);
   l.rest = nullptr;
@@ -67,7 +67,7 @@ void wsClose(int i) {
 bool wsSend(int i, uint8_t op, const char* data, size_t len) {
   WsLink& l = wsLinks[i];
   size_t n = ws_frame(wsOut, sizeof(wsOut), op, (const uint8_t*)data, len);
-  int went = n == 0 ? -1 : l.rest != nullptr ? 0 : wsGive(l, wsOut, n);
+  int went = n == 0 ? -1 : l.rest != nullptr ? 0 : wsGive(i, wsOut, n);
   if (went >= 0 && (size_t)went < n) {  // the rest waits behind what already waits, and goes with wsFlush()
     size_t old = l.restLen - l.restAt, more = n - went;
     uint8_t* b = old + more > WS_PENDING_MAX ? nullptr : (uint8_t*)malloc(old + more);
@@ -94,7 +94,7 @@ bool wsSend(int i, uint8_t op, const char* data, size_t len) {
 bool wsFlush(int i) {
   WsLink& l = wsLinks[i];
   if (l.rest == nullptr) return true;
-  int went = wsGive(l, l.rest + l.restAt, l.restLen - l.restAt);
+  int went = wsGive(i, l.rest + l.restAt, l.restLen - l.restAt);
   if (went > 0) {
     l.restAt += went;
     l.restMs = millis();
