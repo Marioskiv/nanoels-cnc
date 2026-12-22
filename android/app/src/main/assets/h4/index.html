@@ -735,8 +735,8 @@ addEventListener('message',e=>{if(!simF||e.source!==simF.contentWindow||!e.data|
  if(d.close)simClose()});
 // A program for a first run in the air: stored on the H4 as air-test.ngc and opened in 3D. Nothing moves here.
 async function airTest(){if(DEMO){simOpen('demo_spiral.ngc');return}if(st.running){msg(cnT('A program runs.','Τρέχει πρόγραμμα.'));return}
- if(!confirm(cnT('Store the program air-test.ngc on the H4 and open it in 3D? Nothing moves now.\n\nIt cuts a square of 40, a circle of 64 and a letter F: X 0 to 32, Z +5 to -1, about 1.5 minutes. For a run in the air: no part, router off, and Z0 set at least 20 mm above the chuck.',
-  'Να αποθηκευτεί στο H4 το πρόγραμμα air-test.ngc και να ανοίξει σε 3D; Τώρα δεν κινείται τίποτα.\n\nΚάνει τετράγωνο 40, κύκλο Ø64 και γράμμα F: X 0 έως 32, Z +5 έως -1, περίπου 1,5 λεπτό. Για δοκιμή στον αέρα: χωρίς κομμάτι, ρούτερ σβηστό, και το Z0 τουλάχιστον 20 mm πάνω από το τσοκ.')))return;
+ if(!confirm(cnT('Store the program air-test.ngc on the H4 and open it in 3D? Nothing moves now.\n\nIt cuts a square of 40, a circle of 64 and a letter F: X 0 to 32, Z +5 to -1, about 2 minutes. For a run in the air: no part, router off, and Z0 set at least 20 mm above the chuck.',
+  'Να αποθηκευτεί στο H4 το πρόγραμμα air-test.ngc και να ανοίξει σε 3D; Τώρα δεν κινείται τίποτα.\n\nΚάνει τετράγωνο 40, κύκλο Ø64 και γράμμα F: X 0 έως 32, Z +5 έως -1, περίπου 2 λεπτά. Για δοκιμή στον αέρα: χωρίς κομμάτι, ρούτερ σβηστό, και το Z0 τουλάχιστον 20 mm πάνω από το τσοκ.')))return;
  try{const r=await fetch('sim/air-test.ngc');if(!r.ok)throw new Error('air-test.ngc: '+r.status);const t=await r.text(),b=new Blob([t],{type:'text/plain'}),fd=new FormData();
   fd.append('file',b,'air-test.ngc');await post('/upload',fd);selected='air-test.ngc';listFiles();simShow('air-test.ngc',t)}catch(e){msg(e.message)}}
 // Path: polar programs (with C) are drawn seen from the cutter (X radius, C angle); others as Z-X.

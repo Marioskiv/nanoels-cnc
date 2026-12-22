@@ -494,6 +494,9 @@ async function waitIdle(timeoutMs = 60000) {
       await sleep(3000);
       await page.evaluate(() => tab('control'));
       await page.waitForFunction(() => st.gcodeMode === 1 && st.cActive === 1, null, { timeout: 15000 }).catch(() => {});
+      // (check 11 leaves the axes off)
+      await page.evaluate(() => cmd('axes', '&on=1'));
+      await page.waitForFunction(() => st.axesOn === 1, null, { timeout: 10000 }).catch(() => {});
       await page.evaluate(() => airTest());
       const sim3 = () => page.evaluate(() => simF && simF.contentWindow.h4simState ? simF.contentWindow.h4simState() : null);
       let v = null;
