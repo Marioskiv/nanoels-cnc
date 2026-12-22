@@ -1635,7 +1635,10 @@ function tab(t,noHist){jogPlace(t);if(!TN.includes(t))t='control';if(window.ddCl
 function sub(t,p,quiet){const bar=document.querySelector(`.subtabs[data-s="${t}"]`);if(!bar)return;const sec=bar.parentElement;
  const all=[...bar.children].map(b=>b.dataset.p);if(!all.includes(p))p=all[0];subs[t]=p;try{localStorage.setItem('h4subs',JSON.stringify(subs))}catch(e){}
  [...bar.children].forEach(b=>b.classList.toggle('on',b.dataset.p==p));sec.querySelectorAll('.pane').forEach(x=>x.hidden=x.dataset.p!=p);
- if(!quiet&&curTab!=t)tab(t);pagers();if(p=='path')requestAnimationFrame(drawPath)}
+ if(!quiet&&curTab!=t)tab(t);pagers();if(p=='path')requestAnimationFrame(drawPath);
+ // app 2.07: the list as it is now (a program stored from a computer was not there until the app was opened again);
+ // while the machine runs the H4 gives none and the one here stays
+ if(t=='program'&&p=='files'&&curTab=='program'&&!st.running&&st.state!==undefined)listFiles()}
 document.querySelectorAll('.subtabs button').forEach(b=>b.onclick=()=>sub(b.parentElement.dataset.s,b.dataset.p));
 // Settings: a list; a page opens on its own (Back closes it), or next to the list on a wide screen.
 // The list follows the chosen language (the pages themselves are bilingual or English).

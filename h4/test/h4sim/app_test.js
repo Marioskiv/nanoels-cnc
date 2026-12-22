@@ -275,6 +275,16 @@ async function waitIdle(timeoutMs = 60000) {
     await sleep(800);
     ok(await page.evaluate(() => resumeRec === null), 'the program ended normally: the tablet keeps no line (no false "cut" later)');
 
+    // 4b. app 2.07: a program stored from a computer is in the list when Files is opened
+    {
+      const fd = new FormData(); fd.append('file', new Blob(['G21\nM2\n']), 'frompc.ngc');
+      await fetch(B + '/upload', { method: 'POST', body: fd });
+      await page.evaluate(() => { tab('control'); });
+      await page.evaluate(() => { tab('program'); sub('program', 'files'); });
+      await sleep(1500);
+      ok(await page.evaluate(() => /frompc\.ngc/.test($('files').textContent)), 'Files opened: a program stored from a computer is listed');
+    }
+
     // 5. Pause / Resume buttons
     await page.setInputFiles('#file', { name: 'slow.ngc', mimeType: 'text/plain', buffer: Buffer.from('G21 G90\nG1 X9 F120\nM2\n') });
     await page.evaluate(() => document.querySelector('#up input[type=submit]').click());
