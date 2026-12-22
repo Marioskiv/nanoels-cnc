@@ -418,6 +418,15 @@ public class MainActivity extends Activity {
         if (q >= 0) path = path.substring(0, q);
         int h = path.indexOf('#');
         if (h >= 0) path = path.substring(0, h);
+        // the 3D simulator's files (app 2.06): plain names in the app's own folder h4/sim, nothing else
+        if (path.matches("/sim/[A-Za-z0-9_-]+(\\.[a-z]+)+")) {
+            String type = path.endsWith(".html") ? "text/html" : path.endsWith(".js") ? "application/javascript" : "text/plain";
+            try {
+                return new WebResourceResponse(type, "utf-8", getAssets().open("h4" + path));
+            } catch (IOException e) {
+                return null;
+            }
+        }
         if (!path.isEmpty() && !path.equals("/") && !path.equals("/index.html")) return null;
         try {
             return new WebResourceResponse("text/html", "utf-8", getAssets().open("h4/index.html"));

@@ -143,6 +143,7 @@ canvas{background:#000;border-radius:8px;display:block;margin:auto;max-width:100
 .conn{position:fixed;left:50%;top:58px;transform:translateX(-50%);z-index:7;width:min(560px,calc(100vw - 24px));background:var(--card);color:var(--fg);border:2px solid #e0a020;border-radius:10px;padding:10px;box-shadow:0 6px 24px #0008}
 .conn .sgrid button{padding:12px 4px}.cnmsg{margin:6px 0;min-height:1.2em}.cnmsg button{display:block;width:100%;margin:4px 0;text-align:left}.cn2{grid-template-columns:repeat(2,1fr)}#cnNets button{display:block;width:100%;margin:3px 0;text-align:left}
 .shead{display:flex;justify-content:space-between;align-items:center;font-weight:700}.sgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.sgrid button{padding:12px 4px}
+.simov{position:fixed;left:0;right:0;bottom:0;top:52px;z-index:6;background:#1a2028}.simov iframe{width:100%;height:100%;border:0;display:block}
 .toast{position:fixed;left:12px;right:12px;bottom:calc(68px + env(safe-area-inset-bottom));z-index:9;background:#222;color:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;box-shadow:0 6px 20px #0008;transition:opacity .3s;max-width:560px;margin:auto}
 @media (orientation:landscape){.toast{bottom:12px;left:88px}}
 .toast.off{opacity:0;pointer-events:none}
@@ -327,7 +328,7 @@ button.ddb.on{border-color:var(--or)}button.ddb.on>i{transform:rotate(180deg)}bu
 <div class="pane card" data-p="run"><h2>Program</h2>
 <div><b id="pname">no program</b> <span class="small" id="stext"></span></div><div class="bar"><div id="pbar"></div></div>
 <div class="small"><span id="ppct">0 %</span> &middot; <code id="pline"></code></div>
-<div class="row"><button class="start" id="bStart" onclick="startSel()">Start</button><button onclick="startFrom()">From line…</button><button class="pause" onclick="cmd('pause')">Pause</button><button onclick="cmd('resume')">Resume</button></div>
+<div class="row"><button class="start" id="bStart" onclick="startSel()">Start</button><button onclick="startFrom()">From line…</button><button onclick="simOpen(selected||st.program)">3D</button><button class="pause" onclick="cmd('pause')">Pause</button><button onclick="cmd('resume')">Resume</button></div>
 <button class="stop" onclick="cmd('stop')">STOP</button>
 <div class="row"><span>Feed <b id="fo">100</b> %</span><button onclick="ovr(146)">&minus;10</button><button onclick="ovr(144)">100</button><button onclick="ovr(145)">+10</button></div>
 <div class="row"><span>Rapids <b id="ro">100</b> %</span><button onclick="ovr(151)">25</button><button onclick="ovr(150)">50</button><button onclick="ovr(149)">100</button></div>
@@ -335,9 +336,9 @@ button.ddb.on{border-color:var(--or)}button.ddb.on>i{transform:rotate(180deg)}bu
 <div id="msg" class="small" style="color:var(--warn)"></div></div>
 <div class="pane card" data-p="files" hidden><h2>Files <span class="grow"></span><button class="info" onclick="infoSheet('files')">i</button></h2>
 <form id="up" class="row"><input type="file" id="file" accept=".nc,.ngc,.gcode,.tap,.txt"><input type="submit" value="Upload"></form>
-<div class="bar"><div id="ubar"></div></div><div class="pg" id="files"></div><div class="pgc"></div><div class="small" id="fs"></div></div>
+<div class="row"><button onclick="airTest()">Air test program</button></div><div class="bar"><div id="ubar"></div></div><div class="pg" id="files"></div><div class="pgc"></div><div class="small" id="fs"></div></div>
 <div class="pane card" data-p="path" hidden><h2>Path</h2><div class="cvbox" id="cvbox"><canvas id="cv" width="600" height="600"></canvas></div>
-<div class="row"><button id="bTurn" onclick="turnView(!pathTurns)">Part turns with the chuck</button></div>
+<div class="row"><button onclick="simOpen(selected||(drawn&&drawn.name))">3D</button><button id="bTurn" onclick="turnView(!pathTurns)">Part turns with the chuck</button></div>
 <div class="small" id="pathinfo">Select a file and press Draw.</div></div>
 </div></section>
 
@@ -433,6 +434,7 @@ button.ddb.on{border-color:var(--or)}button.ddb.on>i{transform:rotate(180deg)}bu
 <nav class="tabs" id="tabs"></nav>
 </div>
 <div class="sheet" id="sheet" hidden onclick="if(event.target==this)sheetClose()"><div class="sbox"><div class="shead"><span id="shTitle"></span><button onclick="sheetClose()">&#x2715;</button></div><div id="shBody" style="display:flex;flex-direction:column;gap:8px;min-height:0"></div></div></div>
+<div class="simov" id="simov" hidden></div>
 <div class="toast off" id="toast"></div>
 <script>
 // Choice lists: a button that rolls its list down under itself; a second tap on it closes the list (owner 2026-11-05).
@@ -698,15 +700,45 @@ function show(){try{partFrameCheck()}catch(e){}cfgMyShow();cfgErrShow();screenFo
   $('ins').textContent=N.map((n,i)=>n+': '+((st.in>>i)&1?'high':'LOW')+(U[i]?(A[i]?' (ACTIVE)':' (ok)'):'')).join(' · ')}
  else $('ins').textContent='used by handwheel 2';$('bMdi').disabled=!!st.running;
  if(st.log!==logSeen){logSeen=st.log;loadLog();if(logRead<0||curTab=='machine')logRead=st.log}tabBadges();
- if(curTab=='program')drawPath()}
+ simStatus();if(curTab=='program'&&!simF)drawPath()}
 async function listFiles(){try{const r=await fetch('/files');if(!r.ok){msg(await r.text());return}files=await r.json();
- $('files').innerHTML=files.length?files.map(f=>`<div class="file"><label><input type="radio" name="sel" value="${f.name}" ${f.name==selected?'checked':''} onchange="selected=this.value"> ${f.name} <span class="small">${(f.size/1024).toFixed(1)} kB</span></label><span class="b"><button onclick="draw('${f.name}')">Draw</button><button onclick="bench('${f.name}')">Test</button><button onclick="del('${f.name}')">&#x2715;</button></span></div>`).join(''):'<div class="small">No files yet: upload one.</div>';
+ $('files').innerHTML=files.length?files.map(f=>`<div class="file"><label><input type="radio" name="sel" value="${f.name}" ${f.name==selected?'checked':''} onchange="selected=this.value"> ${f.name} <span class="small">${(f.size/1024).toFixed(1)} kB</span></label><span class="b"><button onclick="simOpen('${f.name}')">3D</button><button onclick="draw('${f.name}')">Draw</button><button onclick="bench('${f.name}')">Test</button><button onclick="del('${f.name}')">&#x2715;</button></span></div>`).join(''):'<div class="small">No files yet: upload one.</div>';
  pagers()}catch(e){msg(e.message)}}
 async function del(n){if(!confirm('Delete '+n+'?'))return;try{msg(await post('/delete?name='+encodeURIComponent(n)));if(selected==n)selected='';listFiles()}catch(e){msg(e.message)}}
 $('up').onsubmit=e=>{e.preventDefault();const f=$('file').files[0];if(!f)return;const fd=new FormData();fd.append('file',f,f.name);
  const x=new XMLHttpRequest();x.open('POST','/upload');x.upload.onprogress=ev=>{$('ubar').style.width=(ev.loaded/ev.total*100)+'%'};
  x.onload=()=>{msg(x.responseText);$('ubar').style.width='0';selected=f.name;listFiles();f.text().then(t=>{drawn=parse(t,f.name)})};x.onerror=()=>msg('Upload failed');x.send(fd)};
 async function draw(n){selected=n;listFiles();try{const r=await fetch('/file?name='+encodeURIComponent(n));if(!r.ok){msg(await r.text());return}drawn=parse(await r.text(),n);sub('program','path')}catch(e){msg(e.message)}}
+// ---- 3D simulator (app 2.06): sim/sim.html in a frame under the header, so STOP stays in reach. It plays a stored
+// program, or follows the H4 while that program runs (the state goes to it as it comes in). ----
+let simF=null,simName='',simText=null,simTool=0;
+function simSend(o){if(simF&&simF.contentWindow)simF.contentWindow.postMessage(Object.assign({h4app:1},o),'*')}
+function simClose(){if(!simF)return;simF.remove();simF=null;simText=null;$('simov').hidden=true}
+async function simOpen(n){if(st.running&&st.program)n=st.program;  // while a program runs: that one
+ if(!n){msg(cnT('Select a file first (G-code, Files).','Διάλεξε πρώτα ένα αρχείο (G-code, Αρχεία).'));return}
+ let t='';try{const size=(files.find(f=>f.name==n)||{}).size||0;
+  // the drawing is prepared in the same thread as STOP: nothing big while the machine moves
+  if(st.running&&(size>150e3||!size)){msg(cnT('Open the 3D view of a big program before START, not while it runs.','Μεγάλο πρόγραμμα: άνοιξε το 3D πριν από την ΕΚΚΙΝΗΣΗ, όχι όσο τρέχει.'));return}
+  if(size>3e6){msg(cnT('Too big for the 3D view (over 3 MB).','Πολύ μεγάλο για το 3D (πάνω από 3 MB).'));return}
+  const r=await fetch('/file?name='+encodeURIComponent(n));t=await r.text();if(!r.ok){msg(t);return}}catch(e){msg(e.message);return}
+ simShow(n,t)}
+function simShow(n,t){simClose();selected=n;simName=n;simText=t;simTool=0;
+ $('simov').style.top=Math.round(document.querySelector('header').getBoundingClientRect().bottom)+'px';$('simov').hidden=false;
+ simF=document.createElement('iframe');simF.src='sim/sim.html';$('simov').appendChild(simF)}
+function simStatus(){if(simF&&!simText)simSend({st:{x:st.inch?st.x*25.4:st.x,z:st.inch?st.z*25.4:st.z,c:st.c||0,running:st.running?1:0,program:st.program,lineNo:st.lineNo}})}
+addEventListener('message',e=>{if(!simF||e.source!==simF.contentWindow||!e.data||!e.data.h4sim)return;const d=e.data;
+ if(d.log)alog('SIM',d.log);
+ if(d.up){simSend({lang:look.lang,name:simName,text:simText});simText=null}
+ if(d.askTool&&!simTool&&!st.running){simTool=parseFloat(String(prompt(cnT('The program does not say the cutter. Diameter in mm (empty: only the path of its centre):','Το πρόγραμμα δεν λέει το κοπτικό. Διάμετρος σε mm (κενό: μόνο η διαδρομή του κέντρου):'),'')||'').replace(',','.'))||0;
+  if(simTool>0)fetch('/file?name='+encodeURIComponent(simName)).then(r=>r.text()).then(t=>simSend({name:simName,text:t,toolD:simTool})).catch(x=>msg(x.message))}
+ if(d.start&&!st.running){selected=simName;startSel()}
+ if(d.close)simClose()});
+// A program for a first run in the air: stored on the H4 as air-test.ngc and opened in 3D. Nothing moves here.
+async function airTest(){if(DEMO){simOpen('demo_spiral.ngc');return}if(st.running){msg(cnT('A program runs.','Τρέχει πρόγραμμα.'));return}
+ if(!confirm(cnT('Store the program air-test.ngc on the H4 and open it in 3D? Nothing moves now.\n\nIt cuts a square of 40, a circle of 64 and a letter F: X 0 to 32, Z +5 to -1, about 2 minutes. For a run in the air: no part, router off, and Z0 set at least 20 mm above the chuck.',
+  'Να αποθηκευτεί στο H4 το πρόγραμμα air-test.ngc και να ανοίξει σε 3D; Τώρα δεν κινείται τίποτα.\n\nΚάνει τετράγωνο 40, κύκλο Ø64 και γράμμα F: X 0 έως 32, Z +5 έως -1, περίπου 2 λεπτά. Για δοκιμή στον αέρα: χωρίς κομμάτι, ρούτερ σβηστό, και το Z0 τουλάχιστον 20 mm πάνω από το τσοκ.')))return;
+ try{const r=await fetch('sim/air-test.ngc');if(!r.ok)throw new Error('air-test.ngc: '+r.status);const t=await r.text(),b=new Blob([t],{type:'text/plain'}),fd=new FormData();
+  fd.append('file',b,'air-test.ngc');await post('/upload',fd);selected='air-test.ngc';listFiles();simShow('air-test.ngc',t)}catch(e){msg(e.message)}}
 // Path: polar programs (with C) are drawn seen from the cutter (X radius, C angle); others as Z-X.
 function parse(text,name){let abs=true,x=0,z=0,c=0,pts=[],hasC=false,chars=0;
  for(const raw of text.split('\n')){chars+=raw.length+1;const l=raw.replace(/\(.*?\)/g,'').replace(/;.*/,'').toUpperCase();
@@ -1105,7 +1137,7 @@ const I18N={'Before you start':'Πριν ξεκινήσεις','Advanced setting
  'MDI':'MDI','Program':'Πρόγραμμα','no program':'κανένα πρόγραμμα','Messages':'Μηνύματα','Demo: a simulated machine, no H4 is connected.':'Δοκιμή: προσομοίωση, δεν είναι συνδεδεμένο H4.',
  'Jog lock':'Κλείδωμα jog','Jog is locked: press the lock button first.':'Το jog είναι κλειδωμένο: πάτα πρώτα το κουμπί κλειδαριάς.',
  // G-code
- 'Run':'Εκτέλεση','Files':'Αρχεία','Path':'Διαδρομή','Start':'Έναρξη','Pause':'Παύση','Resume':'Συνέχεια','Feed':'Πρόωση','Rapids':'Γρήγορες','Draw':'Σχέδιο','Test':'Έλεγχος',
+ 'Run':'Εκτέλεση','Files':'Αρχεία','Path':'Διαδρομή','Start':'Έναρξη','Pause':'Παύση','Resume':'Συνέχεια','Feed':'Πρόωση','Rapids':'Γρήγορες','Air test program':'Πρόγραμμα δοκιμής στον αέρα','Draw':'Σχέδιο','Test':'Έλεγχος',
  'Upload':'Ανέβασμα','Upload failed':'Το ανέβασμα απέτυχε','Select a file and press Draw.':'Διάλεξε αρχείο και πάτα Σχέδιο.','Part turns with the chuck':'Το κομμάτι γυρίζει με το τσοκ','Part fixed, cutter moves round it':'Σταθερό κομμάτι, το κοπτικό γύρω του','The check of the program did not answer: try again.':'Ο έλεγχος του προγράμματος δεν απάντησε: ξαναδοκίμασε.','Select a file first (G-code, Files).':'Διάλεξε πρώτα αρχείο (G-code, Αρχεία).',
  'G-code line, e.g. G0 C90':'Γραμμή G-code, π.χ. G0 C90','e.g. G0 C90':'π.χ. G0 C90','About':'Πληροφορίες','Feed and rapids':'Πρόωση και γρήγορες κινήσεις',
  'MDI: one G-code line':'MDI: μία γραμμή G-code','The H4 must be idle. Keep a real emergency stop within reach.':'Το H4 πρέπει να είναι σε αναμονή. Να έχεις κοντά σου πραγματικό κουμπί έκτακτης ανάγκης.',
@@ -1628,7 +1660,7 @@ function parShow(k,noHist){const wide=matchMedia('(orientation:landscape) and (m
  const b=document.querySelector(`#plist button[data-k="${k}"]`);if(b)$('pTitle').textContent=b.firstChild.textContent;pagers()}
 function parList(){$('plist').innerHTML=cfgPages.map(([k,n])=>`<button data-k="${k}" onclick="parTap('${k}')"><span>${n[0]}</span><span>&rsaquo;</span></button>`).join('')
  +`<div class="small">Stored in the H4. Save and restart on any page saves all of them.</div>`;parShow(parOpen,true)}
-addEventListener('popstate',e=>{const s=e.state||{};sheetClose();if(s.s)setShow(s.s,true);else setShow('',true);if(s.p)parShow(s.p,true);else parShow('',true);tab(s.t||location.hash.slice(1)||'control',true)});
+addEventListener('popstate',e=>{const s=e.state||{};sheetClose();simClose();if(s.s)setShow(s.s,true);else setShow('',true);if(s.p)parShow(s.p,true);else parShow('',true);tab(s.t||location.hash.slice(1)||'control',true)});
 let logRead=-1;function tabBadges(){const b=q=>document.querySelector('#tabs button[data-t="'+q+'"]');
  const m=b('machine'),p=b('control');let d=m.querySelector('.dot');const unread=logRead>=0&&st.log!==undefined&&st.log>logRead&&curTab!='machine';
  if(unread&&!d){d=document.createElement('i');d.className='dot';m.appendChild(d)}if(!unread&&d)d.remove();

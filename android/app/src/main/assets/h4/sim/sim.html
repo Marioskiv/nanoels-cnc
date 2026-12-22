@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<!-- sim.html - the app's 3D simulator: a stored polar or wrap program, played or followed live from the H4.
+     It runs in a frame of the app's page (h4/index.html) and talks to it with postMessage only.
+     Part of the NanoEls H4 CNC fork: https://github.com/Marioskiv/nanoels-cnc
+     Copyright (c) 2026 Marioskiv
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#1a2028;color:#e8edf3;font:15px system-ui,Roboto,sans-serif;overflow:hidden}
+body{display:flex;flex-direction:column}
+#view{flex:1;position:relative;min-height:0}#c3d{position:absolute;left:0;top:0;width:100%;height:100%;display:block;touch-action:none}
+#box{position:absolute;left:8px;top:8px;max-width:46%;background:rgba(10,14,18,.82);border-radius:10px;padding:8px 12px;pointer-events:none}
+#name{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pos{font:600 17px ui-monospace,Menlo,monospace;white-space:pre;margin-top:2px}#ln{color:#9fb0c0;font-size:13px}
+#res{position:absolute;right:8px;top:8px;max-width:48%;background:rgba(10,14,18,.86);border-radius:10px;padding:8px 12px;border-left:5px solid #7b8794;pointer-events:none}
+#res.ok{border-color:#37b26c}#res.warn{border-color:#f0a030}#res.bad{border-color:#e5484d}#res b{font-size:17px}#res:empty{display:none}
+#busy{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(10,14,18,.9);padding:14px 22px;border-radius:12px;font-weight:600;text-align:center;max-width:90%}
+#bar{display:flex;gap:6px;padding:6px 8px;background:#12171d;align-items:center;flex-wrap:wrap}
+button{min-height:46px;padding:0 14px;border-radius:10px;border:1px solid #3a4653;background:#232c36;color:#e8edf3;font:600 15px system-ui,Roboto,sans-serif}
+button.on{background:#ff9a1f;color:#14181d;border-color:#ff9a1f}button:disabled{opacity:.45}#bStart{background:#1f7a3d;border-color:#1f7a3d}
+#tl{flex:1;min-width:110px;height:46px;accent-color:#ff9a1f}
+.hid{display:none}
+</style></head><body>
+<div id="view"><canvas id="c3d"></canvas>
+<div id="box"><div id="name"></div><div id="pos"></div><div id="ln"></div></div><div id="res"></div><div id="busy" class="hid"></div></div>
+<div id="bar"><button id="bStart" disabled></button><button id="bPlay" disabled></button><button id="bSpeed" disabled></button><input type="range" id="tl" min="0" max="1" value="0" disabled>
+<button id="bLive"></button><button id="bView"></button><button id="bPaths"></button><button id="bClose"></button></div>
+<div class="hid"><span id="tLine"></span><span id="tMode"></span><span id="tX"></span><span id="tC"></span><span id="tZ"></span><span id="tF"></span></div>
+<script src="three.min.js"></script><script src="OrbitControls.js"></script>
+<script src="polar-parser.js"></script><script src="material.js"></script><script src="material-wrap.js"></script><script src="track.js"></script>
+<script>
+// what simulator.js expects from its page (the converter's ui/state.js)
+var toolpath=[],g1Counts=null,g0Counts=null,segTimeCum=null,simTime=0,currentIdx=0,currentFrac=0,isPlaying=false,viewMode='rotary',lastTs=0;
+var scene,camera,renderer,controls,workpieceGroup=null,toolGroup=null,g1LineObj=null,g0LineObj=null,sceneObjects=[],viewRoot=null;
+var cutterSideDeg=0,sceneFaceZ=0,sceneMaxR=60,simToolDia=null,matSim=null,matPos=null,matCol=null,matGeo=null,materialStats=null,matDirty=false,matLastRefresh=0;
+var tLine=document.getElementById('tLine'),tMode=document.getElementById('tMode'),tX=document.getElementById('tX'),tC=document.getElementById('tC'),
+  tZ=document.getElementById('tZ'),tF=document.getElementById('tF'),tTilt=null,tTiltRow=null;
+</script>
+<script src="simulator.js"></script><script src="h4sim.js"></script>
+</body></html>

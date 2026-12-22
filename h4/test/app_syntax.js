@@ -7,7 +7,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 const fs = require('fs'), path = require('path'), acorn = require('acorn');
 const ROOT = path.resolve(__dirname, '..', '..');
-const files = ['android/app/src/main/assets/h4/index.html', 'h4/sender.html'];
+const SIM = 'android/app/src/main/assets/h4/sim/';
+const files = ['android/app/src/main/assets/h4/index.html', 'h4/sender.html', SIM + 'sim.html'];
 let bad = 0, scripts = 0;
 for (const f of files) {
   const p = path.join(ROOT, f);
@@ -24,6 +25,16 @@ for (const f of files) {
       bad++;
       console.log('FAIL: ' + f + ' line ' + (before + e.loc.line) + ': ' + e.message.replace(/ \(\d+:\d+\)$/, '') + ' (not ES2017)');
     }
+  }
+}
+for (const f of fs.readdirSync(path.join(ROOT, SIM)).filter(f => f.endsWith('.js'))) {  // the 3D simulator (app 2.06)
+  scripts++;
+  try {
+    // (three.js is not ours and uses ES2018; on an older WebView only the 3D view would be missing, not the screen)
+    acorn.parse(fs.readFileSync(path.join(ROOT, SIM, f), 'utf8'), { ecmaVersion: f === 'three.min.js' ? 2018 : 2017, sourceType: 'script' });
+  } catch (e) {
+    bad++;
+    console.log('FAIL: ' + SIM + f + ': ' + e.message + ' (not ES2017)');
   }
 }
 console.log('app syntax: ' + scripts + ' scripts checked as ES2017, ' + bad + ' failures');
