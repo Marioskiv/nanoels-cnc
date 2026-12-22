@@ -421,7 +421,12 @@ def home_one_checks():
     code, text = post("/cmd", **{"do": "home", "axis": "q"})
     check(code == 400, "an unknown axis: refused (%d %s)" % (code, text.strip()))
     # back in GCODE mode the machine X is the same, and G53 X0 does not move it
-    post("/cmd", **{"do": "gcode"})
+    for _ in range(20):  # (refused while X still counts as moving, 50 ms after its last step)
+        code, text = post("/cmd", **{"do": "gcode"})
+        if code == 200:
+            break
+        time.sleep(0.2)
+    check(code == 200, "back to GCODE mode (%d %s)" % (code, text.strip()))
     ctl("/spindle", rpm=500)
     time.sleep(0.6)
     wait_idle()
@@ -563,7 +568,7 @@ def jog_reverse_checks():
     # this moved 0.2 mm and stood in "Stopping" for good: a step segment without a whole step waited up to 200 s.
     mdi("G90 G0 X5 Z-5")
     wait_idle()
-    def jog(vx, vz, secs=1.2):
+    def jog(vx, vz, secs=1.8):  # (1.5 mm at 2 mm/s, with room for a start delayed by a busy PC)
         post("/jog", x="0", z="0", c="0")
         time.sleep(0.6)
         s0 = status()
