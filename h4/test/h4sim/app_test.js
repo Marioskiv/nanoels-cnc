@@ -124,6 +124,19 @@ async function waitIdle(timeoutMs = 60000) {
       ok(!p1.open && p1.polls - p0 >= 4 && statusAsked >= 4 && /Idle/i.test(await page.textContent('#cState')),
         'without the lasting link the page goes on with /status (' + statusAsked + ' in 2 s), still connected');
       await page.evaluate(() => { wsRetry = 0; });
+      // app 2.07: the link comes back by itself also when /status gets no answer
+      await page.waitForFunction(() => wsOpen, null, { timeout: 15000 }).catch(() => {});
+      const isStatus = u => new URL(u).pathname == '/status';
+      await page.route(isStatus, () => {});  // never answered
+      await page.evaluate(() => { wsTries = 0; ws.close(); });
+      await sleep(300);
+      const gone = await page.evaluate(() => wsOpen);
+      await page.waitForFunction(() => wsOpen, null, { timeout: 12000 }).catch(() => {});
+      ok(!gone && await page.evaluate(() => wsOpen), 'the lasting link opens again while /status gets no answer');
+      await sleep(6000);  // the unanswered request gives up: that is not a lost link
+      ok(await page.evaluate(() => wsOpen && !linkLost), 'and stays, the old request giving up does not count as a lost link');
+      await page.unroute(isStatus);
+      await sleep(500);
     }
 
     // 1. machine settings on the page: home switches X and Z, as the author's machine (switch X at -20 from the

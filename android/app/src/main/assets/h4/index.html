@@ -616,10 +616,14 @@ let polls=0,linkLost=0,slowLog=0;async function poll(){const t0=Date.now();
  // (3 s: a lost packet on a weak WiFi is sent again after 1-3 s; closing then only made it longer)
  if(wsOpen&&Date.now()-wsLast>3000){try{ws.close()}catch(e){}ws.onclose&&ws.onclose()}
  if(wsOpen){setTimeout(poll,250);return}
+ // app 2.07: the lasting link is tried by itself, also while /status gets no answer (the H4 answers HTTP one request at
+ // a time: a busy one kept the page at "no connection" although the link's own port answered)
+ wsConnect();
  try{const r=await withT(fetch('/status'),5000);st=await withT(r.json(),5000);polls++;wsConnect();
   const ms=Date.now()-t0;if(linkLost){alog('H4','link back after '+((Date.now()-linkLost)/1000).toFixed(1)+' s','η σύνδεση ξαναβρέθηκε μετά από '+((Date.now()-linkLost)/1000).toFixed(1)+' s');linkLost=0}
   else if(ms>1500&&Date.now()-slowLog>10000){slowLog=Date.now();alog('H4','slow answer '+ms+' ms','αργή απάντηση '+ms+' ms')}show()}
- catch(e){if(!linkLost){linkLost=t0;alog('H4','LINK LOST: '+e.message,'ΧΑΘΗΚΕ Η ΣΥΝΔΕΣΗ: '+e.message)}$('cState').textContent='NO CONNECTION'}
+ catch(e){if(wsOpen){setTimeout(poll,250);return}  // (the link came back meanwhile)
+  if(!linkLost){linkLost=t0;alog('H4','LINK LOST: '+e.message,'ΧΑΘΗΚΕ Η ΣΥΝΔΕΣΗ: '+e.message)}$('cState').textContent='NO CONNECTION'}
  setTimeout(poll,curTab=='lathe'?150:350)}
 function ovr(c){cmd('ovr','&code='+c)}
 let benchSeen=-1;function bench(n){cmd('bench','&name='+encodeURIComponent(n))}
