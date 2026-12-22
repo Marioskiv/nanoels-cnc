@@ -191,6 +191,16 @@ char machineConfigProblem[160] = "";
 bool gcRevX = false, gcRevZ = false;
 int gcSign(Axis* a) { return (a == &x && gcRevX) || (a == &z && gcRevZ) ? -1 : 1; }
 
+// h4.ino (firmware 1.74): one axis homed alone
+#define HOME_X 1
+#define HOME_Z 2
+#define HOME_C 4
+#define HOME_ALL 7
+volatile uint8_t homingAxes = HOME_ALL;
+bool cSpinOn = false;
+bool cSpinActive() { return cSpinOn; }   // cspin.ino
+int spindleRpm = 0;
+int getApproxRpm() { return spindleRpm; }  // h4.ino
 void cSpinAngleKnown() {}  // cspin.ino (firmware 1.63): C's angle is exact again after Home All
 // h4.ino: the stored program GCODE runs (firmware 1.68: an Indexing program of the app needs no Home All)
 const char* volatile gcodeProgramData = "";
@@ -733,6 +743,76 @@ int main() {
     check(lines == 20 && slow == 0, buf);
     snprintf(buf, sizeof(buf), "and the X switch point within %.4f mm", maxX - minX);
     check(maxX - minX <= 0.0018 + 2.0 / 1200, buf);
+  }
+  // 17. (firmware 1.74) One axis homed alone: found as Home All finds it; the other axis does not move and keeps its
+  //     homing; the H4 stays in its mode; a program still waits for every axis with a switch.
+  {
+    char buf[220];
+    machine();
+    long z0 = z.pos;
+    homingRunOne(HOME_X);
+    expectHomed(x, swX, HOME_X_OFFSET, HOME_X_HOME, "X alone");
+    check(!z.homed && z.pos == z0 && !a1.homed, "X alone: Z did not move, Z and C not homed");
+    snprintf(buf, sizeof(buf), "X alone: status \"%s\"", cncStatusText);
+    check(!strcmp(cncStatusText, "Home X done"), buf);
+    check(cncStartRefusal() != NULL && !strcmp(cncStartRefusal(), "Home All first"), "X alone: a program still waits for Z");
+    homingRunOne(HOME_Z);
+    expectHomed(z, swZ, HOME_Z_OFFSET, HOME_Z_HOME, "then Z alone");
+    check(x.homed && cncStartRefusal() == NULL, "X kept its homing: with Z homed too a program may start");
+    check(!homingComplete(), "C not yet: not every axis is homed");
+    a1.pos = 1234;
+    homingRunOne(HOME_C);
+    check(a1.homed && a1.machineOffset == -1234 && homingComplete(), "C alone: machine 0 where it stands");
+
+    // X lost 3 mm (a collision): homed alone again it is right again, Z untouched
+    long zOff = z.machineOffset, zPos = z.pos;
+    swX.at -= 3 * 1200;  // the same place on the machine, 3 mm away in the counted steps
+    vTaskDelay(5);
+    homingRunOne(HOME_X);
+    expectHomed(x, swX, HOME_X_OFFSET, HOME_X_HOME, "X alone after 3 mm of lost steps");
+    check(z.homed && z.machineOffset == zOff && z.pos == zPos, "and Z stays homed where it was");
+
+    // in a lathe mode: the mode stays; not with the spindle turning, C as the spindle, or a jog still moving
+    machine();
+    mode = 2;
+    spindleRpm = 200;
+    long x0 = x.pos;
+    homingRunOne(HOME_X);
+    check(!x.homed && x.pos == x0 && strstr(cncStatusText, "stop the spindle") != NULL, "lathe mode, spindle turning: refused, nothing moved");
+    spindleRpm = 0;
+    cSpinOn = true;
+    homingRunOne(HOME_X);
+    check(!x.homed && x.pos == x0, "lathe mode, C as the spindle: refused");
+    cSpinOn = false;
+    z.movingManually = true;
+    homingRunOne(HOME_X);
+    check(!x.homed && x.pos == x0, "a jog still moving: refused");
+    z.movingManually = false;
+    check(!homingActive, "a refusal leaves no homing behind");
+    homingRunOne(HOME_X);
+    expectHomed(x, swX, HOME_X_OFFSET, HOME_X_HOME, "lathe mode, X alone");
+    check(mode == 2, "and the H4 is still in the lathe mode");
+
+    // STOP during it: X not homed, Z as it was
+    machine();
+    homingRun();
+    x.pos = x.motorPos = swX.at + 1200 * 40;
+    vTaskDelay(5);
+    uint64_t t0 = nowUs;
+    onTick = [&]() { if (homingActive && nowUs - t0 > 2000000) homingAbort = true; };
+    homingRunOne(HOME_X);
+    onTick = nullptr;
+    snprintf(buf, sizeof(buf), "STOP during Home X: not homed, Z stays homed (%s)", cncStatusText);
+    check(!x.homed && z.homed && !homingActive && !strcmp(cncStatusText, "Homing stopped"), buf);
+
+    // no switch on the axis
+    machine();
+    HOME_Z_USE = false;
+    homingRunOne(HOME_Z);
+    check(!z.homed && strstr(cncStatusText, "no home switch") != NULL, "Z without a switch: refused with that reason");
+    HOME_Z_USE = true;
+    check(homingAxesOf("$H") == HOME_ALL && homingAxesOf("$HX") == HOME_X && homingAxesOf("$HZ") == HOME_Z &&
+          homingAxesOf("$HC") == HOME_C && homingAxesOf("$HY") == 0 && homingAxesOf("$X") == 0, "$H, $HX, $HZ, $HC");
   }
   printf("homing: %d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;

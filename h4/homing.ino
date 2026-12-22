@@ -6,6 +6,9 @@
 // HOME_OFFSET (machine coordinate of the switch point), HOME (where to go after homing), MIN_LIMIT and
 // MAX_LIMIT (soft limits in machine coordinates, active once homed). Home All: Z, then X (or X, then Z),
 // then A1 (C) takes machine 0 where it stands (as HOME_SEARCH_VEL = 0 in LinuxCNC).
+// One axis alone (firmware 1.74, as LinuxCNC's "Home Axis", Grbl's $HX and Haas's HOME G28 with an axis letter): the
+// same search, latch and move to HOME for that axis only; the others do not move and stay homed (or not) as they were.
+// Also in the lathe modes, which stay as they are, their zeros too. Programs still wait for every axis with a switch.
 //
 // Inputs on terminal A2: A21 home switch X, A22 home switch Z, A23 driver alarms and the E-stop contact (see CNC.md).
 // loop() reads them on every pass (cncInputsLoop); the step interrupt reads them too (cncInputsTick, firmware 1.21)
@@ -448,6 +451,82 @@ bool homingOne(Axis* a, const char* searching) {
   return ok;
 }
 
+// Asks for homing (from any task): HOME_ALL, or HOME_X / HOME_Z / HOME_C alone.
+void homingAsk(uint8_t axes) {
+  homingAxes = axes;
+  homingRequest = true;
+}
+
+// "$H" -> HOME_ALL, "$HX" / "$HZ" / "$HC" (as grblHAL and FluidNC) -> that axis, anything else -> 0. In capitals.
+uint8_t homingAxesOf(const char* command) {
+  if (!strcmp(command, "$H")) return HOME_ALL;
+  if (!strcmp(command, "$HX")) return HOME_X;
+  if (!strcmp(command, "$HZ")) return HOME_Z;
+  if (!strcmp(command, "$HC")) return HOME_C;
+  return 0;
+}
+
+// Why these axes cannot be homed now, or NULL: what the web server and the homing task both ask.
+const char* homingRefusal(uint8_t axes) {
+  if (emergencyStop != ESTOP_NONE) return "Homing: emergency stop";
+  if (machineConfigProblem[0]) return machineConfigProblem;  // config.ino: the machine settings were not loaded
+  if (ALARM_USE && inAlarm) return "Homing: driver alarm or E-stop";
+  if (isOn || cncBusy() || cncStopRequest) return "Homing: stop the program first";
+  if (axes == HOME_ALL) return NULL;
+  if (axes == HOME_X && !HOME_X_USE) return "Homing: X has no home switch (Machine settings)";
+  if (axes == HOME_Z && !HOME_Z_USE) return "Homing: Z has no home switch (Machine settings)";
+  if (axes == HOME_C && !a1.active) return "Homing: C is not connected (Machine settings)";
+  if (cSpinActive()) return "C turns as the spindle: C STOP first.";
+  // X passes the chuck centre on its way: never over a turning part
+  if (mode != MODE_GCODE && axes != HOME_C && getApproxRpm() != 0) return "Homing: stop the spindle first";
+  return cncAxisMovingRefusal();  // a jog still moving or braking
+}
+
+// Every axis that is homed here is homed: the positions are known again after a restart while moving (safety.ino).
+bool homingComplete() {
+  return (!HOME_X_USE || x.homed) && (!HOME_Z_USE || z.homed) && (!a1.active || a1.homed);
+}
+
+// C has no switch: machine 0 where it stands.
+void homeC() {
+  a1.machineOffset = -a1.pos;
+  a1.homed = true;
+  cSpinAngleKnown();  // after C turned as the spindle (cspin.ino)
+}
+
+// One axis alone (firmware 1.74), in the mode the H4 is in.
+void homingRunOne(uint8_t axis) {
+  homingAbort = false;
+  const char* refusal = homingRefusal(axis);
+  if (refusal != NULL) {
+    homingActive = false;
+    cncStatusText = refusal;
+    cncLog(refusal);
+    return;
+  }
+  char name = axis == HOME_X ? 'X' : (axis == HOME_Z ? 'Z' : 'C');
+  homingActive = true;
+  bool ok = true;
+  if (axis == HOME_C) {
+    homeC();
+  } else {
+    Axis* a = axis == HOME_X ? &x : &z;
+    a->homed = false;
+    ok = homingOne(a, axis == HOME_X ? "Homing X" : "Homing Z");
+  }
+  homingActive = false;
+  static char text[40];
+  if (ok) {
+    snprintf(text, sizeof(text), "Home %c done", name);
+    cncStatusText = text;
+    cncLog(text);
+    if (homingComplete()) safetyConfirmRestart("every axis homed after the restart");
+  } else if (homingAbort && !cncFaultStop && strcmp(cncStatusText, cncFaultText) != 0) {
+    cncStatusText = "Homing stopped";
+    cncLog("Homing stopped");
+  }
+}
+
 void homingRun() {
   homingAbort = false;
   if (mode != MODE_GCODE) {
@@ -470,11 +549,7 @@ void homingRun() {
   x.homed = z.homed = a1.homed = false;
   bool ok = HOME_Z_FIRST ? (homingOne(&z, "Homing Z") && homingOne(&x, "Homing X"))
                          : (homingOne(&x, "Homing X") && homingOne(&z, "Homing Z"));
-  if (ok && a1.active) {
-    a1.machineOffset = -a1.pos; // C: machine 0 where it stands
-    a1.homed = true;
-    cSpinAngleKnown();  // after C turned as the spindle (cspin.ino)
-  }
+  if (ok && a1.active) homeC();
   homingActive = false;
   if (ok) {
     cncStatusText = "Homed";
@@ -603,8 +678,12 @@ void taskHoming(void* param) {
       cncLog(refused);
     }
     if (homingRequest) {
+      uint8_t axes = homingAxes;
+      // homingActive first: between the two flags nobody may see "no homing" (an operation would start)
+      if (axes != HOME_ALL) homingActive = homingRefusal(axes) == NULL;
       homingRequest = false;
-      homingRun();
+      if (axes == HOME_ALL) homingRun();
+      else homingRunOne(axes);
     }
     if (homeCheckRequest) {
       homeCheckRequest = false;

@@ -294,7 +294,7 @@ button.ddb.on{border-color:var(--or)}button.ddb.on>i{transform:rotate(180deg)}bu
 <div class="wcenter"><b id="wAxis">X</b><span id="wStep"></span></div></div><button class="round" id="jp">+</button></div></div></div>
 <div class="act"><button class="go" onclick="startSel()">START</button><button class="hold" id="cHold" onclick="cmd(st.state=='Hold'?'resume':'pause')">HOLD</button>
 <button onclick="ovrSheet()">F <b id="foTxt">100%</b></button><button onclick="ovrSheet()">R <b id="roTxt">100%</b></button>
-<button onclick="homeAll()">Home</button><button onclick="macroSheet()">Macros</button><button onclick="mdiSheet()">MDI</button><button onclick="beforeSheet('gcode')">Before you start</button>
+<button onclick="homeSheet()">Home</button><button onclick="macroSheet()">Macros</button><button onclick="mdiSheet()">MDI</button><button onclick="beforeSheet('gcode')">Before you start</button>
 <button onclick="tab('program');sub('program','files')">Files</button><button onclick="tab('program');sub('program','path')">Path</button><button onclick="tab('program');sub('program','run')" style="grid-column:span 2">Program</button></div>
 <div class="card cprog"><h2>Program</h2><div><b id="cpName">no program</b></div><div class="bar"><div id="cpBar"></div></div>
 <div class="small"><span id="cpPct">0 %</span> &middot; <code id="cpLine"></code></div><h2>Messages</h2><div class="pg" id="cpLog"></div></div>
@@ -302,7 +302,7 @@ button.ddb.on{border-color:var(--or)}button.ddb.on>i{transform:rotate(180deg)}bu
 
 <section class="scr lt" data-tab="lathe" hidden>
 <div class="ltops" id="ltOps"></div>
-<div class="ltmain"><div class="ltview"><div class="ltvbtns"><button type="button" id="ltVAll"></button><button type="button" id="ltVClose"></button><button type="button" onclick="beforeSheet('lathe')">Before you start</button></div><button type="button" class="ltsimb" id="ltSim"></button><svg id="ltSvg" viewBox="0 0 600 300" preserveAspectRatio="xMidYMid meet"></svg><div class="ltleg" id="ltLeg"></div></div>
+<div class="ltmain"><div class="ltview"><div class="ltvbtns"><button type="button" id="ltVAll"></button><button type="button" id="ltVClose"></button><button type="button" onclick="beforeSheet('lathe')">Before you start</button><button type="button" id="ltHome" onclick="homeSheet()">Home X / Z</button></div><button type="button" class="ltsimb" id="ltSim"></button><svg id="ltSvg" viewBox="0 0 600 300" preserveAspectRatio="xMidYMid meet"></svg><div class="ltleg" id="ltLeg"></div></div>
 <div class="ltside"><div class="ltdro"><div class="ltdroh" id="ltDroH"></div>
 <div class="ltax" id="ltZb"><span class="l">Z</span><span class="v"><span id="ltZv">-</span><small id="ltZu"></small></span></div>
 <div class="ltax" id="ltXb"><span class="l">X</span><span class="v"><span id="ltXv">-</span><small id="ltXu"></small></span></div>
@@ -350,7 +350,7 @@ button.ddb.on{border-color:var(--or)}button.ddb.on>i{transform:rotate(180deg)}bu
 <div class="pg"><div style="font:600 22px ui-monospace,monospace">Z <span id="z">-</span></div><div style="font:600 22px ui-monospace,monospace">X <span id="x">-</span></div>
 <div style="font:600 22px ui-monospace,monospace"><span id="cl">C</span> <span id="c">-</span></div>
 <div class="small" id="mach"></div><div class="small" id="info"></div><div class="small">Inputs (terminal A2): <span id="ins"></span></div></div><div class="pgc"></div>
-<div class="row"><button id="bHome" onclick="homeAll()">Home All</button><button onclick="homeCheck()">Home check</button></div></div>
+<div class="row"><button id="bHome" onclick="homeAll()">Home All</button><button onclick="homeSheet()">Home X / Z / C</button><button onclick="homeCheck()">Home check</button></div></div>
 <div class="pane card" data-p="diag" hidden><h2>Diagnostics <span class="grow"></span><button class="info" onclick="infoSheet('diag')">i</button></h2>
 <div class="pg"><div id="diag" class="small">-</div></div><button onclick="cmd('diagReset')">Clear</button><button onclick="cmd('cwreset')">Reset chuck watch</button></div>
 <div class="pane card" data-p="log" hidden><h2>Messages <button onclick="eventsShow()">Lasting log</button></h2><div class="pg" id="log"></div><div class="pgc"></div></div>
@@ -531,7 +531,7 @@ if(DEMO)(function(){
    if(d=='stop'){S.running=false;S.on=false;S.paused=false;add('Demo: STOP');return ok('Stopping')}
    if(d=='pause'){if(!S.running)return no('Nothing runs.');S.paused=true;return ok('Pausing')}
    if(d=='resume'){S.paused=false;return ok('Resuming')}
-   if(d=='home'){S.homed=[1,1,1];S.x=0;S.z=0;add('Demo: Home All');return ok('Home All')}
+   if(d=='home'){const a=arg('axis');if(a){S.homed[{x:0,z:1,c:2}[a]]=1;if(a!='c')S[a]=0;add('Demo: Home '+a.toUpperCase()+' done');return ok('Home '+a.toUpperCase())}S.homed=[1,1,1];S.x=0;S.z=0;add('Demo: Home All');return ok('Home All')}
    if(d=='homecheck'){add('Demo: Home check: X +0.004 mm OK Z -0.002 mm OK');return ok('Home check')}
    if(d=='ovr'){const c=+arg('code');if(c==144)S.fo=100;if(c==145)S.fo+=10;if(c==146)S.fo-=10;if(c==147)S.fo++;if(c==148)S.fo--;
     if(c==149)S.ro=100;if(c==150)S.ro=50;if(c==151)S.ro=25;S.fo=Math.max(10,Math.min(200,S.fo));return ok('Feed '+S.fo+' %, rapids '+S.ro+' %')}
@@ -1095,7 +1095,7 @@ const I18N={'Before you start':'Πριν ξεκινήσεις','Advanced setting
 'C does not move in the lathe modes: choose GCODE first':'Ο C δεν κινείται στον τόρνο: άνοιξε την οθόνη CNC (G-code)','C turns as the spindle: C STOP first.':'Ο C γυρίζει ως άτρακτος: πρώτα C ΣΤΟΠ.','C is not connected (Machine settings: A1 axis).':'Ο C δεν είναι συνδεδεμένος (Ρυθμίσεις μηχανήματος: άξονας A1).','C is switched off (Axes ON first).':'Ο C είναι σβηστός (πρώτα Axes ON).','C turns as the spindle only in the lathe modes.':'Ο C γυρίζει ως άτρακτος μόνο στον τόρνο.','The machine is busy: wait until it has stopped.':'Το μηχάνημα είναι απασχολημένο: περίμενε να σταματήσει.','C is moving: wait until it has stopped.':'Ο C κινείται: περίμενε να σταματήσει.','Too fast for C as the spindle (setting cSpMax).':'Πολύ γρήγορα για τον C ως άτρακτο (ρύθμιση cSpMax).','Z waits for the chuck (SYN): turn the chuck by hand a little (at most one turn)':'Το Z περιμένει το τσοκ (SYN): γύρνα λίγο το τσοκ με το χέρι (το πολύ μία στροφή)','The H4 is ON: switch it OFF (or STOP) to jog':'Το H4 είναι ON: σβήσ\'το (OFF ή STOP) για jog','GCODE mode':'Λειτουργία GCODE',
  // why a G-code program may not start (firmware homing.ino cncStartRefusal / cncAxisMovingRefusal; also the status line)
  'Driver alarm or E-stop':'Alarm driver ή έκτακτη ανάγκη','X on its switch':'Ο X πάνω στον διακόπτη του','Z on its switch':'Ο Z πάνω στον διακόπτη του',
- 'Homing':'Home σε εξέλιξη','Home All first':'Πρώτα Home All','Axes are off: Axes ON in the app (beside STOP) or key A on the H4':'Οι άξονες είναι σβηστοί: ΑΞΟΝΕΣ ON στο app (δίπλα στο STOP) ή πλήκτρο A στο H4',
+ 'Homing':'Home σε εξέλιξη','Home All first':'Πρώτα Home All','Home X done':'Home X έγινε','Home Z done':'Home Z έγινε','Home C done':'Home C έγινε','Homing stopped':'Το home σταμάτησε','Homing: stop the spindle first':'Home: σταμάτα πρώτα την άτρακτο','Homing: stop the program first':'Home: σταμάτα πρώτα το πρόγραμμα','Homing: driver alarm or E-stop':'Home: alarm driver ή E-stop','Homing: emergency stop':'Home: έκτακτη ανάγκη','Homing: X has no home switch (Machine settings)':'Home: ο X δεν έχει διακόπτη home (Ρυθμίσεις μηχανήματος)','Homing: Z has no home switch (Machine settings)':'Home: ο Z δεν έχει διακόπτη home (Ρυθμίσεις μηχανήματος)','Homing: C is not connected (Machine settings)':'Home: ο C δεν είναι συνδεδεμένος (Ρυθμίσεις μηχανήματος)','Axes are off: Axes ON in the app (beside STOP) or key A on the H4':'Οι άξονες είναι σβηστοί: ΑΞΟΝΕΣ ON στο app (δίπλα στο STOP) ή πλήκτρο A στο H4',
  'Home All refused: Axes are off: Axes ON in the app (beside STOP) or key A on the H4':'Home All: όχι, οι άξονες είναι σβηστοί: ΑΞΟΝΕΣ ON στο app (δίπλα στο STOP) ή πλήκτρο A στο H4','Axes ON':'Άξονες ON','Axes OFF: the motors are free':'Άξονες OFF: τα μοτέρ είναι ελεύθερα','The machine is ON or moving: stop it first.':'Η μηχανή είναι ON ή κινείται: σταμάτησέ την πρώτα.','Restarted while moving: Home All or confirm the zeros':'Επανεκκίνηση εν κινήσει: Home All ή επιβεβαίωσε τα μηδέν',
  'X is still moving: start again when it has stopped':'Ο X κινείται ακόμα: ξεκίνα ξανά όταν σταματήσει','Z is still moving: start again when it has stopped':'Ο Z κινείται ακόμα: ξεκίνα ξανά όταν σταματήσει',
  'C is still moving: start again when it has stopped':'Ο C κινείται ακόμα: ξεκίνα ξανά όταν σταματήσει',
@@ -1461,6 +1461,17 @@ function selAxis(a){jogAxis=a;ctlJogShow();axesShow()}
 function zeroAxis(a){const warn=a=='X'?'\n\nOn a polar machine X0 must stay the chuck centre: zero X only if the tool is exactly there.':'';
  if(confirm('Set '+a+' = 0 here (active work offset)?'+warn))gpMdi('G10 L20 P0 '+a+'0')}
 function homeAll(){if(confirm('Home All? The axes move to their switches.'))cmd('home')}
+// app 2.03 (firmware 1.74): one axis homed alone, as LinuxCNC's Home Axis - in GCODE mode and in the lathe modes (which
+// keep their own zeros). An older firmware homes all axes only.
+function homeOneFw(){return (parseFloat(st.fw)||0)>=1.74||st.fw=='demo'}
+function homeSheet(){if(!homeOneFw()){homeAll();return}
+ const H=st.homed||[0,0,0],U=st.use||[1,1,0],m=k=>H[k]?'✓ ':'',g=st.gcodeMode!==0,B=(on,call,t,s)=>on?`<button type="button" onclick="sheetClose();${call}">${t}<br><span class="small">${s}</span></button>`:'';
+ sheet('Home',`<div class="sgrid">${B(g,'homeAll()','Home All',cnT('Z, then X (as set)','Z, μετά X (όπως ορίστηκε)'))}${B(U[0],"homeOne('x')",m(0)+'Home X',cnT('to X0 of the machine','στο X0 της μηχανής'))}${B(U[1],"homeOne('z')",m(1)+'Home Z',cnT('to Z0 of the machine','στο Z0 της μηχανής'))}${B(st.cActive,"homeOne('c')",m(2)+'Home C',cnT('C 0 here, no motion','C 0 εδώ, χωρίς κίνηση'))}</div>
+ <div class="small">${g?cnT('✓ homed since the H4 started. A program starts only once X and Z are both homed.','✓ έγινε home από το άναμμα. Πρόγραμμα ξεκινά μόνο όταν έχουν κάνει home και ο X και ο Z.'):cnT('✓ homed since the H4 started. The lathe zeros on the part do not change. Home All needs GCODE mode.','✓ έγινε home από το άναμμα. Τα μηδέν του τόρνου πάνω στο κομμάτι δεν αλλάζουν. Το Home All θέλει λειτουργία GCODE.')}</div>`)}
+function homeOne(a){const t=a=='x'?cnT('Home X? X goes to its switch, passing the chuck centre when the switch is beyond it, then to its HOME position. Z does not move: the tool must be clear of the part and the jaws, the spindle standing.','Home X; Ο X πηγαίνει στον διακόπτη του, περνώντας από το κέντρο του τσοκ αν ο διακόπτης είναι πιο πέρα, και μετά στη θέση HOME. Ο Z δεν κινείται: το κοπτικό πρέπει να είναι έξω από το κομμάτι και τις σιαγόνες, το τσοκ σταματημένο.')
+  :a=='z'?cnT('Home Z? Z goes to its switch, then to its HOME position. X does not move.','Home Z; Ο Z πηγαίνει στον διακόπτη του και μετά στη θέση HOME. Ο X δεν κινείται.')
+  :cnT('Home C? Nothing moves: C takes the machine 0 where it stands.','Home C; Δεν κινείται τίποτα: ο C παίρνει το 0 μηχανής εκεί που στέκεται.');
+ if(confirm(t))cmd('home','&axis='+a)}
 // Has an axis moved since Home All? Each axis goes to its switch again, the difference is shown, then it goes back.
 function homeCheck(){if(confirm('Home check? Each axis goes to its switch again and back; nothing is changed.'))cmd('homecheck')}
 function ctlJogShow(){const wheel=sc.jog=='wheel',list=wheel?STEPS:STEPS.concat(['cont']);
