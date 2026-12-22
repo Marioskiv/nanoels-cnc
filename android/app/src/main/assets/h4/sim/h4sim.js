@@ -160,7 +160,7 @@
   function report(running, dev) {
     var r = track.result(), cls = r.max > DEV_BAD ? 'bad' : r.max > DEV_OK ? 'warn' : 'ok';
     var far = t('Farthest from the program: ', 'Μέγιστη απόκλιση από το πρόγραμμα: ') + r.max.toFixed(3) + ' mm' + (r.max > DEV_OK ? t(', line ', ', γραμμή ') + r.line : '');
-    var time = t('Time ', 'Χρόνος ') + clock((Date.now() - startedAt) / 1000);
+    var time = (attach ? t('Watched for ', 'Παρακολούθηση ') : t('Time ', 'Χρόνος ')) + clock((Date.now() - startedAt) / 1000);
     if (running) result(cls, t('Following the H4', 'Ακολουθεί το H4') + (dev === null ? '' : ' · ' + dev.toFixed(3) + ' mm'), [far, time]);
     else {
       endText = 1;
