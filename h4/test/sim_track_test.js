@@ -20,19 +20,20 @@ ok(Math.min(...xs) >= 0 && Math.max(...xs) <= 32.001 && Math.min(...zs) === -1 &
 ok(!/\b(M3|M4|M6|G53|G28|G43|M7|M8)\b/.test(text.replace(/\(.*?\)/g, '')), 'it has no router start, tool change, coolant or machine move');
 
 // a machine that runs the program exactly, seen every 100 ms (with the angle in other whole turns, as the H4 may show)
-function run(change, every, lineOf) {
+function run(change, every, lineOf, skip, attach) {
   const t = createTracker(pts), cum = [0];
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].segDurNom);
   let i = 1, worst = 0, k = 0;
   for (let s = 0; s <= cum[cum.length - 1]; s += every) {
     while (i < pts.length - 1 && cum[i] < s) i++;
     const f = Math.min(1, (s - cum[i - 1]) / (cum[i] - cum[i - 1])), a = pts[i - 1], b = pts[i];
+    if (skip && s < skip) continue;
     const p = { r: a.r + (b.r - a.r) * f, z: a.z + (b.z - a.z) * f, c: a.theta + (b.theta - a.theta) * f + 720 };
-    const u = t.update(change ? change(p, k++, i) : p, lineOf ? lineOf(b.lineNum) : b.lineNum);
+    const u = t.update(change ? change(p, k++, i) : p, lineOf ? lineOf(b.lineNum, s) : b.lineNum, every, attach);
     worst = Math.max(worst, Math.abs(cum[u.index] + u.frac * (cum[u.index + 1] - cum[u.index]) - s));
   }
   const e = pts[pts.length - 1];
-  t.update({ r: e.r, z: e.z, c: e.theta }, 0);
+  t.update({ r: e.r, z: e.z, c: e.theta }, 0, every);
   return Object.assign({ worst }, t.result());
 }
 let r = run(null, 0.1);
@@ -50,9 +51,21 @@ r = run((p, k) => k > 100 ? Object.assign(p, { c: p.c + 5 }) : p, 0.1);
 ok(r.max > 0.8, 'C 5 degrees off: seen as ' + r.max.toFixed(3) + ' mm');
 r = run((p) => Object.assign(p, { c: -p.c }), 0.1);
 ok(r.max > 5, 'C the wrong way round: seen as ' + r.max.toFixed(1) + ' mm');
-const t = createTracker(pts);
-for (const p of pts.slice(0, 60)) t.update({ r: p.r, z: p.z, c: p.theta }, p.lineNum);
-ok(!t.result().reached, 'a run stopped on the way does not count as finished');
+const last = pts[pts.length - 1].lineNum;
+r = run(null, 0.1, (l, s) => s < 0.35 ? last : l);
+ok(r.max < 0.002 && r.reached && r.samples > 300 && r.worst < 0.6, 'the first positions with the last line of the run before: no jump to the end (' + r.samples + ' positions, place right to ' + r.worst.toFixed(2) + ' s)');
+r = run(null, 0.1, () => 0);
+ok(r.max < 0.002 && r.reached && r.worst < 0.6, 'no line numbers at all: place right to ' + r.worst.toFixed(2) + ' s');
+r = run(null, 0.1, null, 30, true);
+ok(r.max < 0.002 && r.reached && r.worst < 0.6, 'opened in the middle of a run: farthest ' + r.max.toFixed(4) + ' at line ' + r.line + ', end ' + r.reached + ', place right to ' + r.worst.toFixed(2) + ' s');
+r = run(null, 0.1, null, 30);
+ok(r.max < 0.05 && r.reached, 'started from a later line: found, farthest ' + r.max.toFixed(4) + ' mm');
+for (const line of [1, 0]) {
+  const t = createTracker(pts);
+  for (const p of pts.slice(0, 60)) t.update({ r: p.r, z: p.z, c: p.theta }, line && p.lineNum, 0.1);
+  const p = pts[59]; t.update({ r: p.r, z: p.z, c: p.theta }, 0, 0.1);
+  ok(!t.result().reached && t.result().index < 70, 'a run stopped on the way does not count as finished');
+}
 ok(wrap180(725) === 5 && wrap180(-190) === 170, 'whole turns do not count');
 console.log('sim track: ' + n + ' checks, ' + bad + ' failures');
 process.exit(bad ? 1 : 0);

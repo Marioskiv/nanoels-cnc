@@ -47,24 +47,49 @@
       return { d: Math.sqrt(ex * ex + ez * ez + ec * ec), t: t };
     }
 
-    // p: { r, z, c }, line: the line the H4 runs (0 = not known). Only forwards, up to the line that runs.
-    function update(p, line) {
-      if (points.length < 2) return null;
-      var to = line > 0 ? lastOfLine(line + 1) : Math.min(points.length - 1, idx + 400);
-      var from = Math.max(1, idx);
-      if (line > 0) from = Math.max(from, lastOfLine(line - 60));
-      to = Math.max(to, from);
+    // the program's own time at every point (rapids: the parser's indicative time)
+    var cum = new Float64Array(points.length);
+    for (k = 1; k < points.length; k++) cum[k] = cum[k - 1] + (points[k].segDurNom || 0);
+
+    // the nearest piece from..to; at the same distance the later one (a second pass over the same path), up to the line
+    function nearest(from, to, p, line) {
       var best = null, bi = from;
       for (var i = from; i <= to; i++) {
         var q = toPiece(i, p);
-        // at the same distance: the later one (a second pass over the same path)
-        if (!best || q.d < best.d - 0.003 || (q.d <= best.d + 0.003 && points[i].lineNum <= line)) { best = q; bi = i; }
+        if (!best || q.d < best.d - 0.003 || (q.d <= best.d + 0.003 && (!line || points[i].lineNum <= line))) { best = q; bi = i; }
       }
-      idx = bi; frac = best.t;
-      var known = !!sure[bi];
-      dev = known ? best.d : null;
-      if (known) { n++; if (best.d > max) { max = best.d; maxLine = points[bi].lineNum; } }
-      return { index: bi - 1, frac: frac, dev: dev };
+      return { d: best.d, t: best.t, i: bi };
+    }
+
+    // p: { r, z, c }. line: the line the H4 says it runs (0 = not known). dt: seconds since the last position.
+    // The line only narrows the search: at the start of a run the H4 still gives the line of the run BEFORE, so the
+    // place moves on no further than the time allows (feed override up to 200 %, and some room).
+    var ahead = 0, aheadAt = 0, first = true;
+    function update(p, line, dt, attach) {
+      if (points.length < 2) return null;
+      var last = points.length - 1, from = Math.max(1, idx), to = from, until, b;
+      if (attach && first && line > 0) {   // opened in the middle of a run: anywhere on that line
+        from = Math.max(1, lastOfLine(line - 1));
+        to = Math.max(from, lastOfLine(line + 1));
+      }
+      first = false;
+      until = cum[from] + (dt > 0 ? dt : 0.1) * 3 + 1;
+      while (to < last && cum[to] < until) to++;
+      if (line > 0) to = Math.max(from, Math.min(to, lastOfLine(line + 1)));
+      b = nearest(from, to, p, line);
+      // not here, but exactly at the line the H4 gives, three times in a row: started from a later line
+      if (line > 0 && b.d > 0.5) {
+        var a0 = Math.max(1, lastOfLine(line - 2)), a = nearest(a0, Math.max(a0, lastOfLine(line + 1)), p, line);
+        // (moving, and away from the centre, where every angle fits)
+        ahead = a.i > Math.max(to, aheadAt) && a.d < 0.05 && Math.abs(p.r) > 1 ? ahead + 1 : 0;
+        aheadAt = ahead ? a.i : 0;
+        if (ahead >= 3) { b = a; max = 0; maxLine = 0; n = 0; ahead = 0; }
+      } else ahead = 0;
+      idx = b.i; frac = b.t;
+      var known = !!sure[idx];
+      dev = known ? b.d : null;
+      if (known) { n++; if (b.d > max) { max = b.d; maxLine = points[idx].lineNum; } }
+      return { index: idx - 1, frac: frac, dev: dev };
     }
 
     return {

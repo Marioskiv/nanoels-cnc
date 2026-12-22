@@ -504,15 +504,19 @@ async function waitIdle(timeoutMs = 60000) {
         return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b;
       });
       ok(stop, 'STOP stays in reach over the 3D view');
+      // what the page saw and said during the run, printed with the result
+      await page.evaluate(() => { window.REC = []; let l = ''; const m0 = msg; msg = t => { REC.push('"' + t + '"'); m0(t); };
+        setInterval(() => { const k = st.state + ' run ' + st.running + ' line ' + (st.running ? '+' : st.lineNo) + ' ' + st.text; if (k != l) { l = k; REC.push((performance.now() / 1000).toFixed(1) + ' ' + k + ' X ' + st.x + ' Z ' + st.z + ' C ' + st.c); } }, 50); });
       await page.evaluate(() => simF.contentWindow.document.getElementById('bStart').click());
       let seen = null;
-      for (let i = 0; i < 40; i++) { await sleep(500); const w = await sim3(); if (w && w.running && w.result && w.result.samples > 20) { seen = w; break; } }
+      for (let i = 0; i < 120; i++) { await sleep(500); const w = await sim3(); if (w && w.running && w.result && w.result.samples > 20) { seen = w; break; } }
       ok(!!seen, 'it follows the H4 while the program runs: ' + JSON.stringify(seen));
       s = await waitIdle(240000);
       await sleep(1500);
       v = await sim3();
       ok(v && v.result && v.result.reached && v.result.samples > 100 && v.result.max < 0.05,
         'the whole run lies on the path: ' + JSON.stringify(v && v.result) + ' "' + (v && v.box) + '" ' + JSON.stringify(s.text));
+      console.log('      ' + (await page.evaluate(() => REC.join('\n      '))) + '\n      log: ' + await (await fetch(B + '/log')).text());
       await page.evaluate(() => { simClose(); });
       ok(await page.evaluate(() => $('simov').hidden && !simF), 'closed');
     }

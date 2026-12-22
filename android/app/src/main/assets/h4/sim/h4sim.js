@@ -95,7 +95,7 @@
     parsed = true; seek(0);
     $('tl').max = String(toolpath.length - 1);
     ['bPlay', 'bSpeed', 'tl'].forEach(function (i) { $(i).disabled = false; });
-    track = null; wasRunning = false; endText = null;
+    track = null; wasRunning = false; sawIdle = false; endText = null;
     busy(''); buttons(); check();
     say({ ready: 1, log: 'sim: ' + name + ', ' + toolpath.length + ' points, ready in ' + Math.round(performance.now() - t0) + ' ms, ' + gpu() });
     if (!dMax && !simToolDia) say({ askTool: 1 });
@@ -136,14 +136,15 @@
   function status(s) {
     last = s;
     if (!parsed) return;
-    var running = !!s.running && s.program === name;
+    var running = !!s.running && s.program === name, now = Date.now(), dt = (now - statusAt) / 1000;
+    statusAt = now;
     if (live && running && !wasRunning) {   // a new run
-      track = H4Track.createTracker(toolpath); isPlaying = false; startedAt = Date.now(); endText = null; seek(0); liveT = 0;
+      track = H4Track.createTracker(toolpath); attach = !sawIdle; isPlaying = false; startedAt = Date.now(); endText = null; seek(0); liveT = 0;
     }
     if (live && track && (running || wasRunning)) {
       var p = { r: s.x, z: s.z, c: s.c };
       var prof = profile; if (prof) { p.r = (prof.invertX ? -p.r : p.r) / (prof.xDiameter ? 2 : 1); p.c = prof.invertC ? -p.c : p.c; }
-      var u = track.update(p, running ? s.lineNo || 0 : 0);
+      var u = track.update(p, running ? s.lineNo || 0 : 0, dt, attach);
       if (u) {
         liveT = segTimeCum[u.index] + u.frac * (segTimeCum[u.index + 1] - segTimeCum[u.index]);
         markAt = u.dev !== null && u.dev > DEV_OK ? p : null;
@@ -151,10 +152,11 @@
       }
     }
     if (wasRunning && !running) { buttons(); say({ log: 'sim: run ended, ' + JSON.stringify(track ? track.result() : null) }); }
+    if (!running) sawIdle = true;
     if (running !== wasRunning) { wasRunning = running; buttons(); }
-    dirty = true;
+    if (running) dirty = true;
   }
-  var profile = null;
+  var profile = null, statusAt = Date.now(), sawIdle = false, attach = false;
   function report(running, dev) {
     var r = track.result(), cls = r.max > DEV_BAD ? 'bad' : r.max > DEV_OK ? 'warn' : 'ok';
     var far = t('Farthest from the program: ', 'Μέγιστη απόκλιση από το πρόγραμμα: ') + r.max.toFixed(3) + ' mm' + (r.max > DEV_OK ? t(', line ', ', γραμμή ') + r.line : '');
