@@ -302,7 +302,7 @@ button.ddb.on{border-color:var(--or)}button.ddb.on>i{transform:rotate(180deg)}bu
 
 <section class="scr lt" data-tab="lathe" hidden>
 <div class="ltops" id="ltOps"></div>
-<div class="ltmain"><div class="ltview"><div class="ltvbtns"><button type="button" id="ltVAll"></button><button type="button" id="ltVClose"></button><button type="button" onclick="beforeSheet('lathe')">Before you start</button><button type="button" id="ltHome" onclick="homeSheet()">Home X / Z</button></div><button type="button" class="ltsimb" id="ltSim"></button><svg id="ltSvg" viewBox="0 0 600 300" preserveAspectRatio="xMidYMid meet"></svg><div class="ltleg" id="ltLeg"></div></div>
+<div class="ltmain"><div class="ltview"><div class="ltvbtns"><button type="button" id="ltVAll"></button><button type="button" id="ltVClose"></button><button type="button" onclick="beforeSheet('lathe')">Before you start</button></div><button type="button" class="ltsimb" id="ltSim"></button><svg id="ltSvg" viewBox="0 0 600 300" preserveAspectRatio="xMidYMid meet"></svg><div class="ltleg" id="ltLeg"></div></div>
 <div class="ltside"><div class="ltdro"><div class="ltdroh" id="ltDroH"></div>
 <div class="ltax" id="ltZb"><span class="l">Z</span><span class="v"><span id="ltZv">-</span><small id="ltZu"></small></span></div>
 <div class="ltax" id="ltXb"><span class="l">X</span><span class="v"><span id="ltXv">-</span><small id="ltXu"></small></span></div>
@@ -1866,7 +1866,7 @@ function ltLabel(f,m){const L=ltT(),t=f[0]=='dnom'&&ltV[m].side==1?L.f.dbore:L.f
 // The form is built once per mode, language or X kind; a change of a value only rewrites that value.
 function ltForm(){const L=ltT(),m=ltCur(),v=ltV[m],F=LTF[m];if(!F)return;const gd=gdState();ltGdKey=JSON.stringify(gd);
  const zero=`<div class="ltstep"><b>${L.step1}</b><span class="ltpv">${ltPart?L.partVal.replace('{d}',ltPart.d).replace('{l}',ltPart.len):L.partNone}</span><button type="button" class="ltpartb${ltNeedPart(m)?' need':''}" data-part="1">${ltPart?L.partChg:L.partSet}</button></div>
-  <div class="ltstep"><b>${L.stepZ}</b><button type="button" data-z="z0" class="ltzb${gd.z?' need':st.lz?' ok':''}">${st.lz&&!gd.z?'✓ ':''}${L.z0}<small>${L.zNote[0]}</small></button><button type="button" data-z="dia" class="ltzb${gd.x?' need':st.lz?' ok':''}">${st.lz&&!gd.x?'✓ ':''}${L.dia}<small>${L.zNote[1]}</small></button><button type="button" data-gd="tool">${L.gd.tool}</button><button type="button" class="lthelpb" data-h="1" title="${L.help}">?</button></div>
+  <div class="ltstep"><b>${L.stepZ}</b><button type="button" data-z="z0" class="ltzb${gd.z?' need':st.lz?' ok':''}">${st.lz&&!gd.z?'✓ ':''}${L.z0}<small>${L.zNote[0]}</small></button><button type="button" data-z="dia" class="ltzb${gd.x?' need':st.lz?' ok':''}">${st.lz&&!gd.x?'✓ ':''}${L.dia}<small>${L.zNote[1]}</small></button><button type="button" data-gd="tool">${L.gd.tool}</button><button type="button" id="ltHome" onclick="homeSheet()">Home X / Z</button><button type="button" class="lthelpb" data-h="1" title="${L.help}">?</button></div>
   <div class="lthelp"${ltHelp?'':' hidden'}>${L.helpText}</div>`;
  const fld=f=>f[1]=='s'
   ?`<div class="f"><label>${L.f[f[0]]}</label><div class="seg" data-k="${f[0]}">${f[3].map((o,i)=>`<button type="button" data-i="${i}" class="${v[f[0]]===i?'on':''}">${L.f[m==7&&f[0]=='side'?(o=='ext'?'male':'female'):o]}</button>`).join('')}</div></div>`

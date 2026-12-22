@@ -209,6 +209,21 @@ async function waitIdle(timeoutMs = 60000) {
     ok(s && s.homed && s.homed[0] && s.homed[1], 'Home All from the page: X and Z homed (' + JSON.stringify(s && s.homed) + ')');
     ok(Math.abs(m.X - xHome) <= BL.X + 3 && Math.abs(m.Z - zHome) <= BL.Z + 3,
       'after Home All the motors are where the switches put them: X ' + m.X + ' (about ' + xHome + '), Z ' + m.Z + ' (about ' + zHome + ')');
+    // 2b. app 2.05: the lathe screen's Home button is not under another one (2.03: "Simulate" covered it on the tablet)
+    for (const [w, h] of [[1280, 800], [960, 600], [600, 960]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.evaluate(() => { tab('lathe'); ltForm(); });
+      await sleep(300);
+      const hit = await page.evaluate(() => {
+        const b = $('ltHome'); b.scrollIntoView({ block: 'center' });
+        const r = b.getBoundingClientRect();
+        return [0.1, 0.5, 0.9].map(k => { const e = document.elementFromPoint(r.left + r.width * k, r.top + r.height / 2); return !!e && (e === b || b.contains(e)); });
+      });
+      ok(hit.every(Boolean), 'the lathe screen\'s Home button can be pressed at ' + w + 'x' + h + ': ' + hit);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.evaluate(() => { tab('control'); });
+    await page.waitForFunction(() => st.gcodeMode === 1, null, { timeout: 10000 }).catch(() => {});
     // 2a. app 2.03 / firmware 1.74: one axis alone, from the Home button's window
     await page.evaluate(() => homeSheet());
     const homeBtns = await page.evaluate(() => [...document.querySelectorAll('#shBody button')].map(b => b.textContent));

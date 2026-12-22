@@ -455,7 +455,8 @@ def zero_after_home_checks():
     said = [l for l in ev.splitlines() if "G-code zero was" in l]
     moved = abs(sim()["motors"]["X"] - m["X"])
     check(st["homed"][0] == 1 and abs(st["mx"]) < 0.002 and abs(st["x"]) < 0.003 and
-          abs(moved - lost) <= BACKLASH["X"] + 24 and bool(said),
+          abs(moved - lost) <= BACKLASH["X"] + 60 and  # (the simulated latch sees the switch up to 0.03 mm late)
+           bool(said),
           "0.5 mm lost, homed: the program's X %s = machine X %s (motor moved %d, lost %d; %s)" %
           (st["x"], st["mx"], moved, lost, said[-1][-60:] if said else "nothing said"))
 
