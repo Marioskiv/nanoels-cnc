@@ -716,9 +716,11 @@ function simSend(o){if(simF&&simF.contentWindow)simF.contentWindow.postMessage(O
 function simClose(){if(!simF)return;simF.remove();simF=null;simText=null;$('simov').hidden=true}
 async function simOpen(n){if(st.running&&st.program)n=st.program;  // while a program runs: that one
  if(!n){msg(cnT('Select a file first (G-code, Files).','Διάλεξε πρώτα ένα αρχείο (G-code, Αρχεία).'));return}
- let t='';try{const size=(files.find(f=>f.name==n)||{}).size||0;
+ let t='';try{let f=files.find(f=>f.name==n);if(!f){await listFiles();f=files.find(f=>f.name==n)}  // stored since the list was read (2.06 said "big")
+  const size=f&&f.size||0;
   // the drawing is prepared in the same thread as STOP: nothing big while the machine moves
-  if(st.running&&(size>150e3||!size)){msg(cnT('Open the 3D view of a big program before START, not while it runs.','Μεγάλο πρόγραμμα: άνοιξε το 3D πριν από την ΕΚΚΙΝΗΣΗ, όχι όσο τρέχει.'));return}
+  if(st.running&&!size){msg(cnT('The size of this program is not known now: open the 3D view when it has ended.','Δεν ξέρω τώρα το μέγεθος του προγράμματος: άνοιξε το 3D όταν τελειώσει.'));return}
+  if(st.running&&size>150e3){msg(cnT('Open the 3D view of a big program before START, not while it runs.','Μεγάλο πρόγραμμα: άνοιξε το 3D πριν από την ΕΚΚΙΝΗΣΗ, όχι όσο τρέχει.'));return}
   if(size>3e6){msg(cnT('Too big for the 3D view (over 3 MB).','Πολύ μεγάλο για το 3D (πάνω από 3 MB).'));return}
   const r=await fetch('/file?name='+encodeURIComponent(n));t=await r.text();if(!r.ok){msg(t);return}}catch(e){msg(e.message);return}
  simShow(n,t)}

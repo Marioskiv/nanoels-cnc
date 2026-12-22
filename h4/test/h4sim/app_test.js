@@ -514,6 +514,11 @@ async function waitIdle(timeoutMs = 60000) {
       let seen = null;
       for (let i = 0; i < 120; i++) { await sleep(500); const w = await sim3(); if (w && w.running && w.result && w.result.samples > 20) { seen = w; break; } }
       ok(!!seen, 'it follows the H4 while the program runs: ' + JSON.stringify(seen));
+      // app 2.07: closed and opened again in the middle of the run, by a page whose list does not have the file yet
+      await page.evaluate(() => { simClose(); files = []; return simOpen('air-test.ngc'); });
+      seen = null;
+      for (let i = 0; i < 60; i++) { await sleep(500); const w = await sim3(); if (w && w.running && w.result && w.result.samples > 20) { seen = w; break; } }
+      ok(seen && seen.idx > 5 && seen.result.max < 0.05, 'opened while it runs: it follows from there: ' + JSON.stringify(seen));
       s = await waitIdle(240000);
       await sleep(1500);
       v = await sim3();
