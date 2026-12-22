@@ -517,6 +517,12 @@ lathe modes (with the H4 OFF and the spindle standing); the lathe modes and thei
 X may pass the chuck centre on the way to its switch: the tool must be clear of the part. Home C moves nothing (machine
 0 where it stands). Programs still start only once every axis with a switch is homed. The feed override does not
 change the homing speeds (1.74).
+**The G-code zero and homing** (firmware 1.75): the G54 zero of X and Z is kept in machine coordinates once the axis is
+homed, as in LinuxCNC, and homing puts it back there. After lost steps, or an axis moved by hand while the H4 was off,
+Home makes the program's X0 right again (the log says how far it was off). Set while the axis is not homed, a zero is a
+new one and stays where it was set. The lathe modes' zeros do not change with homing. An unlock (`$X`) ends with
+homing, a limit switch or an alarm. A comment without its `)` refuses the program (before 1.75 the lines up to the next
+`)` were skipped).
 Since firmware 1.60 Home All moves like a program, as grblHAL and FluidNC home: every move is planned with the axis's
 acceleration and its steps come from the step interrupt, which also stops the move the moment the switch (debounced,
 0.5 ms) is pressed or released; 250 ms pause between the moves. Until 1.59 loop() made these steps, and its pauses

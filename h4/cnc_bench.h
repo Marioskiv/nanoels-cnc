@@ -49,5 +49,7 @@ void cnc_bench_run(const char* text, size_t length, cnc_bench_t* result, uint64_
 
 // One line of a stored program from pos, as the firmware reads it: ( ) and ; comments removed, blanks around trimmed;
 // returns the position after its '\n'. Lines are numbered by their '\n' (as Test and the running program count them).
+// unclosed: the line has a "(" without its ")" (a program with one is refused, 1.75).
 // Every comment of the line goes to cnc_gc_comment() (an operator message "(MSG, ...)" is said at the next pause).
-size_t cnc_bench_line(const char* text, size_t length, size_t pos, char* out, size_t outSize, size_t* outLen);
+size_t cnc_bench_line(const char* text, size_t length, size_t pos, char* out, size_t outSize, size_t* outLen,
+                      bool* unclosed = 0);

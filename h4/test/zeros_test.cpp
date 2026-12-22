@@ -7,9 +7,11 @@
 
 struct Axis {
   long pos, motorPos, originPos, otherOriginPos, machineOffset;
+  bool homed;
 };
 Axis x, z, a1;
 volatile bool cncZeroActive = false;
+volatile bool homingActive = false;
 unsigned long keypadTimeUs = 0;
 unsigned long micros() { return 0; }
 #define MODE_TURN 4
@@ -83,6 +85,92 @@ void scenario(unsigned seed) {
   }
 }
 
+// Firmware 1.75: the GCODE zero is remembered in machine coordinates and put back by homing. "truth" is where the axis
+// really is on the machine; the H4's count (pos + machineOffset) is off after lost steps until homing corrects it.
+long truth;
+void moveTo(long machine) {
+  x.pos += machine - truth;
+  truth = machine;
+}
+void home() {  // as homeAxis()
+  homingActive = true;
+  x.homed = false;
+  x.machineOffset = truth - x.pos;
+  gcZeroAfterHome(&x);
+  x.homed = true;
+  homingActive = false;
+  gcZeroTick();
+}
+void homingZeros() {
+  for (int inLathe = 0; inLathe < 2; inLathe++) {
+    x = Axis{};
+    cncZeroActive = false;
+    mode = -1;
+    truth = 5000;
+    gcZeroLoaded(0, false, 0);
+    setModeFromLoop(MODE_TURN);
+    zeroHere(&x);  // the lathe zero, on the part, at 5000
+    setModeFromLoop(MODE_GCODE);
+    gcZeroTick();
+    home();
+    check(gcZero[0].known, "homed: the GCODE zero's place is known");
+    moveTo(0);
+    zeroHere(&x);  // X0 at the chuck centre = machine 0
+    gcZeroTick();
+    setModeFromLoop(inLathe ? MODE_TURN : MODE_GCODE);
+    gcZeroTick();
+    // 1. lost steps: the axis really stands 420 steps elsewhere than counted; homed again (also from a lathe mode)
+    moveTo(3000);
+    truth += 420;
+    markAxisOrigin(&x);
+    gcZeroTick();
+    long latheOrigin = latheOriginOf(&x);
+    home();
+    check(latheOriginOf(&x) == latheOrigin, "homing does not touch the lathe zero");
+    setModeFromLoop(MODE_GCODE);
+    gcZeroTick();
+    moveTo(0);
+    check(display(&x) == 0, "after lost steps and homing the GCODE X0 is the chuck centre again");
+    // 2. a limit unhomed it, then power off, moved by hand, homed again
+    x.homed = false;
+    gcZeroTick();
+    check(gcZero[0].known, "unhomed by a limit: the place stays known");
+    long cnc = cncOriginOf(&x), lathe = latheOriginOf(&x), pos = x.pos, m = gcZero[0].machine;
+    x = Axis{};
+    x.pos = pos;
+    x.originPos = lathe;
+    x.otherOriginPos = cnc;
+    cncZeroActive = false;
+    mode = -1;
+    gcZeroLoaded(0, true, m);
+    truth = -777;  // by hand
+    setModeFromLoop(inLathe ? MODE_TURN : MODE_GCODE);
+    gcZeroTick();
+    markAxisOrigin(&x);
+    gcZeroTick();
+    home();
+    setModeFromLoop(MODE_GCODE);
+    moveTo(0);
+    check(display(&x) == 0, "moved by hand while off, homed: the GCODE X0 is the chuck centre");
+    // 3. a zero set while not homed is a new one: homing leaves it where it was set
+    x.homed = false;
+    gcZeroTick();
+    moveTo(1234);
+    zeroHere(&x);
+    gcZeroTick();
+    check(!gcZero[0].known, "a zero set while not homed: the old place is forgotten");
+    moveTo(9000);
+    home();
+    moveTo(1234);
+    check(display(&x) == 0, "and homing leaves it where it was set");
+    // 4. from there on it is remembered again
+    truth += 50;
+    home();
+    moveTo(1234);
+    check(display(&x) == 0, "then remembered as any other");
+  }
+}
+
 int main() {
   // first start with this firmware: no GCODE zero stored yet -> it equals the lathe zero (as before)
   z = Axis{};
@@ -105,6 +193,7 @@ int main() {
   setModeFromLoop(MODE_TURN);
   check(display(&z) == 0, "GCODE touch-off moved the lathe zero");
   for (unsigned s = 1; s <= 300; s++) scenario(s);
+  homingZeros();
   printf("zeros: %d checks, %d failures\n", checks, fails);
   return fails ? 1 : 0;
 }

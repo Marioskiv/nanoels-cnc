@@ -184,7 +184,7 @@ const bool WIFI_ENABLED = true; // web page on the controller: G-code files, sta
 #define SOFTWARE_VERSION 12
 // Version of this CNC fork's firmware: the app compares it with the newest "firmware-v..." release on GitHub.
 // Raise it with every firmware change that is released.
-#define FW_VERSION "1.74"
+#define FW_VERSION "1.75"
 
 // To be changed whenever a different PCB / encoder / stepper / ... design is used.
 #define HARDWARE_VERSION 4
@@ -271,6 +271,10 @@ const bool WIFI_ENABLED = true; // web page on the controller: G-code files, sta
 #define PREF_ORIGIN_POS_A1 "a1po"
 #define PREF_CNC_ORIGIN_POS_Z "zpc" // the GCODE mode's own zero (see cncZeroActive)
 #define PREF_CNC_ORIGIN_POS_X "xpc"
+#define PREF_CNC_ZERO_M_X "xgm" // the GCODE zero in machine coordinates, once homed (zeros.ino gcZero), and whether it is known
+#define PREF_CNC_ZERO_K_X "xgk"
+#define PREF_CNC_ZERO_M_Z "zgm"
+#define PREF_CNC_ZERO_K_Z "zgk"
 #define PREF_CNC_ORIGIN_POS_A1 "a1pc"
 #define PREF_LATHE_Z_VIEW "lzv" // how the lathe modes show Z and X (latheview.ino)
 #define PREF_LATHE_X_VIEW "lxv"
@@ -2890,7 +2894,7 @@ void cncPollSerial() {
   while (Serial.available() > 0) {
     char c = Serial.read();
     if (gcodePollInBrace) {
-      if (c == ')') gcodePollInBrace = false;
+      if (c == ')' || c == '\n') gcodePollInBrace = false;
     } else if (gcodePollInSemicolon) {
       if (c < 32) gcodePollInSemicolon = false;
     } else if (c == '(') {
@@ -3077,6 +3081,9 @@ void taskGcode(void *param) {
       cncDiagReset(); // the diagnostics of the web page describe this program
       cncLineNo = 0;     // a stored program's lines are numbered from 1, as Test (the check before the start) counts them
       gcodeNewlines = 0;
+      gcodeCommand = "";  // 1.75: nothing half read of a program that was stopped
+      gcodeInBrace = false;
+      gcodeInSemicolon = false;
       cncStoppedAtLine = 0;
       uint32_t from = cncRunFrom;
       cncRunFrom = 0;
@@ -3152,6 +3159,16 @@ void taskGcode(void *param) {
           // a program's comment: an operator message (MSG, ...) is said at the next pause (M6, M0)
           gcodeComment[gcodeCommentLen] = '\0';
           if (mode == MODE_GCODE && isOn && !gcodeInSave) cnc_gc_comment(gcodeComment);
+        } else if (receivedChar == '\n' && mode == MODE_GCODE && isOn && !gcodeInSave) {
+          // 1.75: a comment ends on its own line (RS274, LinuxCNC: "unclosed comment"). Before, every line up to the
+          // next ')' was skipped without a word.
+          gcodeInBrace = false;
+          gcodeCommand = "";
+          char text[64];
+          snprintf(text, sizeof(text), "error line %lu: %s", (unsigned long)(fromProgram ? gcodeNewlines : cncLineNo + 1), CNC_UNCLOSED_TEXT);
+          cncLog(text);
+          Serial.println(text);
+          setIsOnFromTask(false);
         } else if (charCode >= 32 && gcodeCommentLen + 1 < sizeof(gcodeComment)) {
           gcodeComment[gcodeCommentLen++] = receivedChar;
         }
@@ -3168,7 +3185,7 @@ void taskGcode(void *param) {
         } else {
           keycodeCommand += receivedChar;
         }
-      } else if (receivedChar == '(') {
+      } else if (receivedChar == '(' && !gcodeInSemicolon) {  // (in a ; comment it is only text: 1.75)
         gcodeInBrace = true;
         gcodeCommentLen = 0;
       } else if (receivedChar == ';' /* start of comment till end of line */) {
@@ -3492,6 +3509,8 @@ void setup() {
   a1.savedPosGlobal = a1.posGlobal = pref.getLong(PREF_POS_GLOBAL_A1);
   a1.savedOriginPos = a1.originPos = pref.getLong(PREF_ORIGIN_POS_A1);
   a1.savedCncOriginPos = a1.otherOriginPos = pref.getLong(PREF_CNC_ORIGIN_POS_A1, a1.originPos);
+  gcZeroLoaded(0, pref.getBool(PREF_CNC_ZERO_K_X, false), pref.getLong(PREF_CNC_ZERO_M_X, 0));
+  gcZeroLoaded(1, pref.getBool(PREF_CNC_ZERO_K_Z, false), pref.getLong(PREF_CNC_ZERO_M_Z, 0));
   savedLatheZView = latheZView = pref.getInt(PREF_LATHE_Z_VIEW, LATHE_Z_ISO);
   savedLatheXView = latheXView = pref.getInt(PREF_LATHE_X_VIEW, LATHE_X_DIA);
   if (!latheViewValid(latheZView, latheXView)) latheZView = savedLatheZView = LATHE_Z_ISO, latheXView = savedLatheXView = LATHE_X_DIA;
@@ -3605,10 +3624,18 @@ bool saveIfChanged() {
       spindlePos == savedSpindlePos && spindlePosAvg == savedSpindlePosAvg && spindlePosSync == savedSpindlePosSync && savedSpindlePosGlobal == spindlePosGlobal && savedChuckAngleZero == chuckAngleZero && showAngle == savedShowAngle && showTacho == savedShowTacho && moveStep == savedMoveStep &&
       mode == savedMode && measure == savedMeasure && x.pos == x.savedPos && latheOriginOf(&x) == x.savedOriginPos && cncOriginOf(&x) == x.savedCncOriginPos && x.posGlobal == x.savedPosGlobal && x.motorPos == x.savedMotorPos && x.leftStop == x.savedLeftStop && x.rightStop == x.savedRightStop && x.disabled == x.savedDisabled &&
       a1.pos == a1.savedPos && latheOriginOf(&a1) == a1.savedOriginPos && cncOriginOf(&a1) == a1.savedCncOriginPos && a1.posGlobal == a1.savedPosGlobal && a1.motorPos == a1.savedMotorPos && a1.leftStop == a1.savedLeftStop && a1.rightStop == a1.savedRightStop && a1.disabled == a1.savedDisabled &&
-      coneRatio == savedConeRatio && turnPasses == savedTurnPasses && savedAuxForward == auxForward && latheZView == savedLatheZView && latheXView == savedLatheXView) return false;
+      coneRatio == savedConeRatio && turnPasses == savedTurnPasses && savedAuxForward == auxForward && latheZView == savedLatheZView && latheXView == savedLatheXView && !gcZeroUnsaved(0) && !gcZeroUnsaved(1)) return false;
 
   Preferences pref;
   pref.begin(PREF_NAMESPACE);
+  if (gcZeroUnsaved(0)) {
+    pref.putLong(PREF_CNC_ZERO_M_X, gcZero[0].savedMachine = gcZero[0].machine);
+    pref.putBool(PREF_CNC_ZERO_K_X, gcZero[0].savedKnown = gcZero[0].known);
+  }
+  if (gcZeroUnsaved(1)) {
+    pref.putLong(PREF_CNC_ZERO_M_Z, gcZero[1].savedMachine = gcZero[1].machine);
+    pref.putBool(PREF_CNC_ZERO_K_Z, gcZero[1].savedKnown = gcZero[1].known);
+  }
   if (dupr != savedDupr) pref.putLong(PREF_DUPR, savedDupr = dupr);
   if (starts != savedStarts) pref.putInt(PREF_STARTS, savedStarts = starts);
   if (z.pos != z.savedPos) pref.putLong(PREF_POS_Z, z.savedPos = z.pos);
@@ -5376,6 +5403,7 @@ void loop() {
   processSpindleCounter();
   cWatchService(); // cwatch.ino (1.71): does the chuck follow C (shown and logged only)
   discountFullSpindleTurns();
+  gcZeroTick(); // zeros.ino (1.75): the GCODE zeros in machine coordinates
   cncInputsLoop(); // homing.ino: home switches, limits and driver alarm (nothing when not used)
   if (cncThreadState != CNC_THREAD_NONE) {
     cncThreadLoop(); // G32 / G33 in the GCODE mode

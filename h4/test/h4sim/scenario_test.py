@@ -430,6 +430,50 @@ def home_one_checks():
     st = wait_homed()
     check(code == 200 and st["homed"][:2] == [1, 1] and abs(st.get("mz", 99)) < 0.004 and sim()["motors"]["X"] == m0["X"],
           "MDI $HZ: Z at HOME (%s), X not moved (%d %s)" % (st.get("mz"), code, text.strip()))
+    zero_after_home_checks()
+    comment_checks()
+
+
+def zero_after_home_checks():
+    # firmware 1.75: the program's X0 (G54) is put back by homing, as in LinuxCNC. X0 = machine 0 (the chuck centre);
+    # then X "loses" 0.5 mm (its switch is found 0.5 mm elsewhere in motor steps), and is homed again
+    wait_idle()
+    mdi("G53 G0 X0")
+    wait_idle()
+    mdi("G10 L20 P1 X0")
+    wait_idle()
+    st = status()
+    check(abs(st["x"]) < 0.002 and abs(st["mx"]) < 0.002, "X0 of the program set at machine 0 (X %s, machine %s)" % (st["x"], st["mx"]))
+    lost = int(round(0.5 * SPM["X"]))
+    m = sim()["motors"]
+    toward = -1 if SIGN["X"] * -1 < 0 else 1  # motor direction of X minus, where the switch is
+    ctl("/switch", pin=12, motor="X", op="le" if toward < 0 else "ge",
+        steps=m["X"] + toward * int(round(17.322 * SPM["X"])) + lost, pressed=0)
+    post("/cmd", **{"do": "home", "axis": "x"})
+    st = wait_homed()
+    ev = http(B + "/events")[1]
+    said = [l for l in ev.splitlines() if "G-code zero was" in l]
+    moved = abs(sim()["motors"]["X"] - m["X"])
+    check(st["homed"][0] == 1 and abs(st["mx"]) < 0.002 and abs(st["x"]) < 0.003 and
+          abs(moved - lost) <= BACKLASH["X"] + 24 and bool(said),
+          "0.5 mm lost, homed: the program's X %s = machine X %s (motor moved %d, lost %d; %s)" %
+          (st["x"], st["mx"], moved, lost, said[-1][-60:] if said else "nothing said"))
+
+
+def comment_checks():
+    # firmware 1.75: a comment without its ')' stops the program with a message; before, its next lines were skipped
+    wait_idle()
+    upload("open.ngc", "G21 G90\nG0 X1\n(roughing\nG0 X4\n(end)\nM2\n")
+    post("/cmd", **{"do": "start", "name": "open.ngc"})
+    time.sleep(1.5)
+    s = wait_idle()
+    check("Not started" in s["bench"] and "line 3" in s["bench"] and "comment not closed" in s["bench"] and abs(s["x"]) < 0.01,
+          "a program with an unclosed comment is not started: %s" % s["bench"][:110])
+    upload("semi.ngc", "G21 G90 ; tool (6 mm\nG0 X2\nM2\n")
+    post("/cmd", **{"do": "start", "name": "semi.ngc"})
+    time.sleep(1)
+    s = wait_idle()
+    check(abs(s["x"] - 2) < 0.002, "a '(' in a ; comment is only text: the program runs to X %s" % s["x"])
 
 
 def lathe_mode_checks():

@@ -11,7 +11,7 @@
 #include <stdio.h>
 
 // A line as the firmware reads a stored program: ( ) and ; comments removed, blanks around trimmed.
-size_t cnc_bench_line(const char* text, size_t length, size_t pos, char* out, size_t outSize, size_t* outLen) {
+size_t cnc_bench_line(const char* text, size_t length, size_t pos, char* out, size_t outSize, size_t* outLen, bool* unclosed) {
   size_t n = 0, nc = 0;
   bool paren = false, semicolon = false;
   char comment[CNC_GC_MSG_MAX + 8];  // the comment's text, for cnc_gc_comment (1.69)
@@ -25,7 +25,7 @@ size_t cnc_bench_line(const char* text, size_t length, size_t pos, char* out, si
       } else if (c != '\r' && nc + 1 < sizeof(comment)) {
         comment[nc++] = c;
       }
-    } else if (c == '(') {
+    } else if (c == '(' && !semicolon) {
       paren = true;
       nc = 0;
     } else if (c == ';') {
@@ -34,6 +34,7 @@ size_t cnc_bench_line(const char* text, size_t length, size_t pos, char* out, si
       out[n++] = c;
     }
   }
+  if (unclosed) *unclosed = paren;
   if (pos < length) pos++;  // the '\n'
   while (n > 0 && (out[n - 1] == ' ' || out[n - 1] == '\t')) n--;
   size_t start = 0;
@@ -92,8 +93,14 @@ void cnc_bench_run(const char* text, size_t length, cnc_bench_t* r, uint64_t (*n
 
   while (pos < length) {
     size_t n;
-    pos = cnc_bench_line(text, length, pos, line, sizeof(line), &n);
+    bool unclosed = false;
+    pos = cnc_bench_line(text, length, pos, line, sizeof(line), &n, &unclosed);
     lineNo++;
+    if (unclosed) {
+      r->stopLine = lineNo;
+      snprintf(r->stopReason, sizeof(r->stopReason), "%s", CNC_UNCLOSED_TEXT);
+      break;
+    }
     if (n == 0 || (n == 1 && line[0] == '%')) continue;
     r->lines++;
     bool stop = false;
