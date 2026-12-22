@@ -254,6 +254,39 @@ async function waitIdle(timeoutMs = 60000) {
     ok(s && s.homed[0] && s.homed[1] && mOne.Z === m.Z && Math.abs(mOne.X - xHome) <= BL.X + 3,
       'Home X from the window: X ' + mOne.X + ' (about ' + xHome + '), Z did not move (' + m.Z + ' -> ' + mOne.Z + ')');
 
+    // 2c. app 2.08: what to zero for a polar and a wrap program, with the real zeros of the H4
+    {
+      const z0 = await status();
+      await page.evaluate(() => mdiRun('G10 L20 P0 X-216.483'));
+      await sleep(800);
+      const put = (name, text) => { const fd = new FormData(); fd.append('file', new Blob([text]), name); return fetch(B + '/upload', { method: 'POST', body: fd }); };
+      await put('pol.ngc', '( Polar G-code - G93 inverse time | radial X, rotary C, axial Z )\n( polar-cnc tool: T1 D=6.0000 - x )\nG21 G90\nG0 X9\nM2\n');
+      await put('wra.ngc', '( Wrap G-code - G93 inverse time | router radial )\n( polar-cnc stock: D=50.0000 - twice the wrap radius )\n( polar-cnc tool: T1 D=4.0000 - x )\nG21 G90\nG0 X30\nM2\n');
+      const open = n => page.evaluate(async n => { await zeroSheet(n); const s = zsState(); return { kind: zs.h.kind, x: s.x, off: s.off, dia: zs.dia, zv: zs.zv, homed: s.homed }; }, n);
+      const now = () => page.evaluate(() => { const s = zsState(); return { x: s.x, off: s.off, X: st.x, Z: st.z }; });
+      let a = await open('pol.ngc');
+      ok(a.kind == 'polar' && a.homed && a.x == 'bad' && Math.abs(a.off) > 100, 'polar with an old zero: X is marked wrong: ' + JSON.stringify(a));
+      const before = await sim();
+      await page.evaluate(() => zsDo('x0'));
+      a = await now();
+      ok(a.x == 'ok' && Math.abs(a.off) < 0.01, 'one press: X0 is the centre of the chuck: ' + JSON.stringify(a));
+      a = await open('wra.ngc');
+      ok(a.kind == 'wrap' && a.x == 'bad' && a.dia === 50 && a.zv === 2, 'wrap after polar: X is marked wrong, the diameter comes from the program: ' + JSON.stringify(a));
+      await page.evaluate(() => { zs.dia = '50,4'; return zsDo('touch'); });
+      await page.evaluate(() => zsDo('z'));
+      a = await now();
+      ok(a.x == 'ok' && Math.abs(a.X - 25.2) < 0.004 && Math.abs(a.Z - 2) < 0.004, 'touched on 50.4: X shows the radius, Z half the tool: ' + JSON.stringify(a));
+      const stop = await page.evaluate(() => { const b = document.querySelector('.hstop'), r = b.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b; });
+      ok(stop, 'STOP stays in reach beside it');
+      a = await open('pol.ngc');
+      ok(a.x == 'bad', 'polar after wrap: X is marked wrong again');
+      const after = await sim();
+      ok(before.motors.X === after.motors.X && before.motors.Z === after.motors.Z, 'nothing moved with all this');
+      await page.evaluate(() => sheetClose());
+      await page.evaluate(p => mdiRun('G10 L20 P0 X' + p[0] + ' Z' + p[1]), [z0.x, z0.z]);
+      await sleep(800);
+    }
+
     // 3. MDI on the page (the Program screen)
     await page.evaluate(() => tab('program'));
     await sleep(300);
@@ -534,6 +567,10 @@ async function waitIdle(timeoutMs = 60000) {
       await page.evaluate(() => { window.REC = []; let l = ''; const m0 = msg; msg = t => { REC.push('"' + t + '"'); m0(t); };
         setInterval(() => { const k = st.state + ' run ' + st.running + ' line ' + (st.running ? '+' : st.lineNo) + ' ' + st.text; if (k != l) { l = k; REC.push((performance.now() / 1000).toFixed(1) + ' ' + k + ' X ' + st.x + ' Z ' + st.z + ' C ' + st.c); } }, 50); });
       await page.evaluate(() => simF.contentWindow.document.getElementById('bStart').click());
+      // app 2.08: first what to zero (not homed here: it says so and lets the operator go on)
+      await page.waitForFunction(() => zs && $('zsB'), null, { timeout: 15000 }).catch(() => {});
+      ok(await page.evaluate(() => !!zs && zs.h.kind == 'polar' && zs.h.toolD === 6 && /Home All/.test($('zsB').textContent)), 'START of a polar program shows what to zero first');
+      await page.evaluate(() => zsDo('go'));
       let seen = null;
       for (let i = 0; i < 120; i++) { await sleep(500); const w = await sim3(); if (w && w.running && w.result && w.result.samples > 20) { seen = w; break; } }
       ok(!!seen, 'it follows the H4 while the program runs: ' + JSON.stringify(seen));
