@@ -3628,13 +3628,15 @@ bool saveIfChanged() {
 
   Preferences pref;
   pref.begin(PREF_NAMESPACE);
-  if (gcZeroUnsaved(0)) {
-    pref.putLong(PREF_CNC_ZERO_M_X, gcZero[0].savedMachine = gcZero[0].machine);
-    pref.putBool(PREF_CNC_ZERO_K_X, gcZero[0].savedKnown = gcZero[0].known);
+  bool zeroKnown = false;
+  long zeroMachine = 0;
+  if (gcZeroTake(0, &zeroKnown, &zeroMachine)) {
+    pref.putLong(PREF_CNC_ZERO_M_X, zeroMachine);
+    pref.putBool(PREF_CNC_ZERO_K_X, zeroKnown);
   }
-  if (gcZeroUnsaved(1)) {
-    pref.putLong(PREF_CNC_ZERO_M_Z, gcZero[1].savedMachine = gcZero[1].machine);
-    pref.putBool(PREF_CNC_ZERO_K_Z, gcZero[1].savedKnown = gcZero[1].known);
+  if (gcZeroTake(1, &zeroKnown, &zeroMachine)) {
+    pref.putLong(PREF_CNC_ZERO_M_Z, zeroMachine);
+    pref.putBool(PREF_CNC_ZERO_K_Z, zeroKnown);
   }
   if (dupr != savedDupr) pref.putLong(PREF_DUPR, savedDupr = dupr);
   if (starts != savedStarts) pref.putInt(PREF_STARTS, savedStarts = starts);

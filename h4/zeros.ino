@@ -76,6 +76,14 @@ bool gcZeroUnsaved(int i) {
   return gcZero[i].known != gcZero[i].savedKnown || gcZero[i].machine != gcZero[i].savedMachine;
 }
 
+// For saveIfChanged(): the values to store, when they are not stored yet (then they count as stored).
+bool gcZeroTake(int i, bool* known, long* machine) {
+  if (!gcZeroUnsaved(i)) return false;
+  *known = gcZero[i].savedKnown = gcZero[i].known;
+  *machine = gcZero[i].savedMachine = gcZero[i].machine;
+  return true;
+}
+
 // From homeAxis(), once the axis's machine coordinates are right again: its GCODE zero back to its place. Returns how
 // far it was off, in steps (0: it was right, or no place is known).
 long gcZeroAfterHome(Axis* a) {
