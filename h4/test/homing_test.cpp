@@ -201,6 +201,9 @@ bool cSpinOn = false;
 bool cSpinActive() { return cSpinOn; }   // cspin.ino
 int spindleRpm = 0;
 int getApproxRpm() { return spindleRpm; }  // h4.ino
+// zeros.ino (firmware 1.75; its own test: zeros_test): the GCODE zero put back, this many steps off
+long zeroOffSteps = 0;
+long gcZeroAfterHome(Axis*) { return zeroOffSteps; }
 void cSpinAngleKnown() {}  // cspin.ino (firmware 1.63): C's angle is exact again after Home All
 // h4.ino: the stored program GCODE runs (firmware 1.68: an Indexing program of the app needs no Home All)
 const char* volatile gcodeProgramData = "";
@@ -804,6 +807,30 @@ int main() {
     onTick = nullptr;
     snprintf(buf, sizeof(buf), "STOP during Home X: not homed, Z stays homed (%s)", cncStatusText);
     check(!x.homed && z.homed && !homingActive && !strcmp(cncStatusText, "Homing stopped"), buf);
+
+    // 1.75: an unlock ($X) ends with homing, and with a limit or an alarm
+    machine();
+    cncHomeOverride = true;
+    check(cncStartRefusal() == NULL, "unlocked: a program may start without Home All");
+    cncFault("Limit X", true);
+    check(!cncHomeOverride, "a limit ends the unlock");
+    machine();
+    cncHomeOverride = true;
+    homingRun();
+    check(!cncHomeOverride && x.homed && z.homed, "Home All ends the unlock");
+    machine();
+    cncHomeOverride = true;
+    homingRunOne(HOME_X);
+    check(cncHomeOverride, "Home X alone: still unlocked, Z is not homed");
+    // 1.75: homing says when the G-code zero had to be put back
+    machine();
+    zeroOffSteps = 420;  // 0.35 mm
+    logLines.clear();
+    homingRunOne(HOME_X);
+    zeroOffSteps = 0;
+    bool said = false;
+    for (auto& l : logLines) if (l == "Home X: the G-code zero was 0.350 mm off, put back") said = true;
+    check(said, "the log says the G-code zero was 0.350 mm off");
 
     // no switch on the axis
     machine();

@@ -160,6 +160,17 @@ int main() {
     snprintf(what, sizeof(what), "a plain program: waits %u, notes %u", r.waits, r.notes);
     check(!refused(r) && r.waits == 0 && r.notes == 0, what);
   }
+  // 7f. a comment without its ')' (firmware 1.75): refused with its line, as LinuxCNC; until 1.74 the check passed it and
+  // the run skipped every line up to the next ')'. A '(' in a ; comment is only text.
+  {
+    cnc_bench_t r = run("G21 G90 G18\nG0 X10 Z1\n(roughing\nG1 Z-1 F100\nG1 X5 (end)\nM2\n");
+    snprintf(what, sizeof(what), "comment not closed at line 3: refused there (stopped at %u: %s)", r.stopLine, r.stopReason);
+    check(refused(r) && r.stopLine == 3 && strstr(r.stopReason, "comment not closed"), what);
+    r = run("G21 G90 G18\nG0 X10 Z1 ; tool (6 mm\nG1 Z-1 F100 ; (a) b\nG1 X5 (one) (two)\nM2\n");
+    snprintf(what, sizeof(what), "a '(' in a ; comment and two comments on a line: fine (stopped at %u: %s)", r.stopLine, r.stopReason);
+    check(!refused(r) && !r.stopLine && r.lines == 5, what);
+  }
+
   // 8. threading: the check ends there and says so (not a refusal); what comes after it is not checked
   {
     cnc_bench_t r = run("G21 G90 G18\nG0 X10 Z2\nG33 Z-10 K1.5\nG0 X12\nG41\nM2\n");

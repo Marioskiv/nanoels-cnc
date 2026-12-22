@@ -62,6 +62,7 @@ int cnc_gc_line(const char* line, uint32_t lineNo, char* msg, int msgLen, float*
 // CAM post writes there what to touch off with the new cutter, and the value), at M0 / M1 after the reason.
 // Other comments are ignored. Messages longer than CNC_GC_MSG_MAX - 1 characters are cut.
 #define CNC_GC_MSG_MAX 192
+#define CNC_UNCLOSED_TEXT "comment not closed: ')' is missing"  // RS274: a comment ends on its own line
 void cnc_gc_comment(const char* text);
 const char* cnc_gc_pending_msg();    // "" when none
 bool cnc_gc_inverse_time();          // G93 active

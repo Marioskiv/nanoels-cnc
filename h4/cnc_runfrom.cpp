@@ -27,8 +27,14 @@ bool cnc_runfrom_prepare(const char* text, size_t length, uint32_t n, double now
       return false;
     }
     size_t len;
-    pos = cnc_bench_line(text, length, pos, line, sizeof(line), &len);
+    bool unclosed = false;
+    pos = cnc_bench_line(text, length, pos, line, sizeof(line), &len, &unclosed);
     lineNo++;
+    if (unclosed) {
+      r->failLine = lineNo;
+      snprintf(r->reason, sizeof(r->reason), "line %lu: %s", (unsigned long)lineNo, CNC_UNCLOSED_TEXT);
+      return false;
+    }
     if (len == 0 || (len == 1 && line[0] == '%')) continue;
     r->lines++;
     while (true) {

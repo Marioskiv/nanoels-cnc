@@ -151,6 +151,7 @@ void cncFault(const char* text, bool unhome) {
   cncThreadState = CNC_THREAD_NONE;
   homingAbort = true;
   if (unhome) z.homed = x.homed = a1.homed = false;
+  cncHomeOverride = false;  // 1.75: an unlock ($X) ends with a limit or an alarm, as in Grbl
   if (isOn) setIsOnFromLoop(false);
   cncStatusText = text;
   cncLog(text);
@@ -419,7 +420,13 @@ bool homeAxis(Axis* a, float search, float latch, float finalVel, float offset, 
   }
   if (ok) {
     a->machineOffset = lround(offset * spm) - homingHitPos;
+    long zeroOff = gcZeroAfterHome(a);  // zeros.ino (1.75): the GCODE zero back to its machine position
     a->homed = true;
+    if (labs(zeroOff) > spm / 100) {    // more than 0.01 mm: worth knowing (lost steps, moved by hand while off)
+      char text[96];
+      snprintf(text, sizeof(text), "Home %c: the G-code zero was %.3f mm off, put back", a->name, fabsf(zeroOff / spm));
+      cncLog(text);
+    }
     ok = homingMoveTo(a, lround(home * spm) - a->machineOffset, finalVel > 0 ? finalVel : a->speedManualMove / spm);
   }
   a->movingManually = false;
@@ -520,7 +527,10 @@ void homingRunOne(uint8_t axis) {
     snprintf(text, sizeof(text), "Home %c done", name);
     cncStatusText = text;
     cncLog(text);
-    if (homingComplete()) safetyConfirmRestart("every axis homed after the restart");
+    if (homingComplete()) {
+      cncHomeOverride = false;
+      safetyConfirmRestart("every axis homed after the restart");
+    }
   } else if (homingAbort && !cncFaultStop && strcmp(cncStatusText, cncFaultText) != 0) {
     cncStatusText = "Homing stopped";
     cncLog("Homing stopped");
@@ -552,6 +562,7 @@ void homingRun() {
   if (ok && a1.active) homeC();
   homingActive = false;
   if (ok) {
+    cncHomeOverride = false;  // 1.75: homed: an earlier unlock ($X) is over
     cncStatusText = "Homed";
     cncLog("Home All done");
     safetyConfirmRestart("Home All done after the restart");
