@@ -587,6 +587,16 @@ async function waitIdle(timeoutMs = 60000) {
       console.log('      ' + (await page.evaluate(() => REC.join('\n      '))) + '\n      log: ' + await (await fetch(B + '/log')).text());
       await page.evaluate(() => { simClose(); });
       ok(await page.evaluate(() => $('simov').hidden && !simF), 'closed');
+      // app 2.09: the guide shows Home All as it goes, and that it did not finish
+      await page.evaluate(() => zeroSheet('air-test.ngc'));
+      await page.evaluate(() => zsDo('home'));
+      const homeRow = re => page.waitForFunction(re => { const b = $('zsB'); return b && new RegExp(re).test(b.textContent) && b.textContent; }, re, { timeout: 8000, polling: 50 }).then(h => h.jsonValue()).catch(() => null);
+      const goes = await homeRow('Home All runs now');
+      await page.evaluate(() => cmd('stop'));
+      const ended = await homeRow('Home All did not finish');
+      ok(!!goes && !!ended, 'the guide shows Home All running and that STOP ended it: "' + String(goes).slice(60, 190) + '" / "' + String(ended).slice(60, 190) + '"');
+      await page.evaluate(() => sheetClose());
+      await waitIdle();
     }
     // 13. a gamepad refusal is explained on the screen (app 1.63)
     const gx = await page.evaluate(() => [gpExplain('Home All first'), gpExplain('hold the safety button (L1) to move'), gpExplain('Axes are off: Axes ON in the app (beside STOP) or key A on the H4')]);
