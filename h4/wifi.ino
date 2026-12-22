@@ -291,7 +291,7 @@ String statusJson() {
   else if (cncUserHold || cncSpindleHold) state = "Hold";
   else if (isOn && mode == MODE_GCODE) state = "Run";
   else if (isOn) state = "On";
-  float progress = gcodeProgramSize > 0 ? float(gcodeProgramCharIndex) / gcodeProgramSize : 0;
+  float progress = cncProgress();  // of the motion, not of the reading (h4.ino, 1.77)
   String json = "{";
   json += "\"mode\":" + String(mode);
   json += ",\"gcodeMode\":" + String(mode == MODE_GCODE ? 1 : 0);
@@ -757,6 +757,7 @@ void handleCommand() {
       return;
     }
     gcodeProgramCharIndex = 0;
+    cncProgressReset();
     gcodeProgramData = webProgram;
     gcodeProgramSize = webProgramSize;
     cncUserHold = false;

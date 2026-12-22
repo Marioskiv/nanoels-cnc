@@ -437,6 +437,7 @@ def home_one_checks():
           "MDI $HZ: Z at HOME (%s), X not moved (%d %s)" % (st.get("mz"), code, text.strip()))
     zero_after_home_checks()
     comment_checks()
+    progress_checks()
 
 
 def zero_after_home_checks():
@@ -480,6 +481,36 @@ def comment_checks():
     time.sleep(1)
     s = wait_idle()
     check(abs(s["x"] - 2) < 0.002, "a '(' in a ; comment is only text: the program runs to X %s" % s["x"])
+
+
+def progress_checks():
+    # firmware 1.77: the progress is the line that runs, not the line read (up to 64 moves ahead)
+    wait_idle()
+    n = 120
+    text = "G21 G90\n" + "".join("G1 X%d F600\n" % (1 + i % 2) for i in range(n)) + "M2\n"
+    upload("prog.ngc", text)
+    seen, before = [], None
+    for run in (1, 2):
+        post("/cmd", **{"do": "start", "name": "prog.ngc"})
+        t0, first, worst = time.time(), None, 0.0
+        while time.time() - t0 < 6:
+            s = status()
+            if s["running"] and s["lineNo"] and s["state"] == "Run" and s["progress"] > 0:
+                if first is None:
+                    first = s["progress"]
+                worst = max(worst, abs(s["progress"] - s["lineNo"] / (n + 2.0)))
+                seen.append(s["progress"])
+            time.sleep(0.1)
+        s = status()
+        check(s["running"] and first is not None and first < 0.15 and worst < 0.05 and 0.1 < s["progress"] < 0.8,
+              "progress of run %d follows the motion: first %s, off by at most %.3f, after 6 s %s at line %s of %d" %
+              (run, first, worst, s["progress"], s["lineNo"], n + 2))
+        if run == 1:
+            post("/cmd", **{"do": "stop"})
+            s = wait_idle()
+            check(0.05 < s["progress"] < 0.8, "stopped: the progress stays where it was (%s)" % s["progress"])
+    s = wait_idle(60)
+    check(s["progress"] == 1, "at the end of the program: %s" % s["progress"])
 
 
 def lathe_mode_checks():

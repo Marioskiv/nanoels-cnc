@@ -184,7 +184,7 @@ const bool WIFI_ENABLED = true; // web page on the controller: G-code files, sta
 #define SOFTWARE_VERSION 12
 // Version of this CNC fork's firmware: the app compares it with the newest "firmware-v..." release on GitHub.
 // Raise it with every firmware change that is released.
-#define FW_VERSION "1.76"
+#define FW_VERSION "1.77"
 
 // To be changed whenever a different PCB / encoder / stepper / ... design is used.
 #define HARDWARE_VERSION 4
@@ -875,8 +875,9 @@ uint32_t cncRunFromRequest = 0;  // start from this line (the page), once the ch
 uint32_t cncRunFrom = 0;         // ... and now, when the program starts
 // The lines read ahead of the motion (the planner holds up to 64 blocks): their text, to show the line that runs now.
 #define CNC_LINE_RING 128
-struct CncRingLine { uint32_t no; char text[44]; };
+struct CncRingLine { uint32_t no; int endPos; char text[44]; };  // endPos: where the line ends in the stored program
 CncRingLine cncLineRing[CNC_LINE_RING];
+volatile float cncProgressShown = 0;  // 0 ... 1 (cncProgress)
 uint32_t cncOffsetsSeen = 0;
 uint32_t cncOffsetsSaved = 0;
 volatile uint32_t cncCpuCyclesPerTick = 12; // set in setup() from the CPU clock
@@ -2950,7 +2951,28 @@ void cncRingRecord(uint32_t no, const char* text) {
   size_t i = 0;
   for (; text[i] && i < sizeof(rl.text) - 1; i++) rl.text[i] = text[i];  // cut to fit
   rl.text[i] = '\0';
+  rl.endPos = gcodeProgramCharIndex;
   rl.no = no;
+}
+
+// How far a stored program is, 0 ... 1: up to the end of the line whose motion runs. Until 1.76 it was how far the
+// program had been READ, up to 64 moves ahead: 47 % on the page while line 32 of 203 ran. Kept when the program stops.
+float cncProgress() {
+  if (gcodeProgramSize <= 0) return 0;
+  uint32_t no = cnc_st_current_line();
+  if (no != 0 && isOn && mode == MODE_GCODE) {
+    const CncRingLine& rl = cncLineRing[no % CNC_LINE_RING];
+    int end = rl.endPos;
+    if (rl.no == no && end <= gcodeProgramSize) cncProgressShown = float(end) / gcodeProgramSize;
+  }
+  return cncProgressShown;
+}
+
+// A program is loaded or starts: from 0, and no line of the one before counts (the motion still gives its number until
+// the first move).
+void cncProgressReset() {
+  for (int i = 0; i < CNC_LINE_RING; i++) cncLineRing[i].no = 0;
+  cncProgressShown = 0;
 }
 
 // The number of a stored program's line that has just ended: the '\n' that ends a line is counted when read, a '\r' is
@@ -2978,6 +3000,7 @@ void cncExecLine(char* out, size_t size, bool withNumber) {
 bool cncProcessLine(const String& line, bool isSerial) {
   if (cncStartRequest && !cncBusy()) {
     cncStartRequest = false;
+    cncProgressReset();
     cncLineNo = 0;
     cncSyncFromAxes(cncStartKeepModes);
     cncStartKeepModes = false;
@@ -3065,6 +3088,7 @@ bool cncProcessLine(const String& line, bool isSerial) {
     if (!cncWaitResume(say)) return false;
   } else if (r == CNC_END) {
     gcodeProgramCharIndex = gcodeProgramSize; // a stored program stops reading here
+    cncProgressShown = 1;
     setIsOnFromTask(false);
   } else if (r == CNC_THREAD) {
     if (!cncThread()) return false;
@@ -3307,6 +3331,7 @@ void taskGcode(void *param) {
       }
     }
     if (mode == MODE_GCODE && isOn && gcodeProgramCharIndex > 0 && gcodeProgramCharIndex == gcodeProgramSize && !cncBusy()) {
+      cncProgressShown = 1;
       setIsOnFromTask(false); // a stored program ends when its motion has ended
     }
     cncService();
