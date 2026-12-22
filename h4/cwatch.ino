@@ -29,10 +29,14 @@ bool cWatchActive() {
       emergencyStop == ESTOP_NONE;
 }
 
-// C's position in steps as the chuck goes: without the backlash take-up (the chuck does not move then), and the same
-// across a new C zero (pos counts from the zero, originPos keeps where the zero is); + the encoder's way
+// C's position in steps as the chuck goes, without the backlash take-up (the chuck does not move then); + the encoder's
+// way. Counted from the zero of the OTHER family of modes (zeros.ino), because a new C zero must not look like a turn:
+// until 1.75 it was counted from the active zero, which G10 L20 (the app's ZERO) moves while C stands, and that was
+// reported as "the chuck did not follow C". The zero in front (markOrigin) moves pos and both zeros together.
+bool cWatchCncZero = false;     // which family's zero was active when the watch started
+
 int64_t cWatchSteps() {
-  int64_t s = (int64_t)a1.pos + (int64_t)a1.originPos;
+  int64_t s = (int64_t)a1.pos + (int64_t)a1.otherOriginPos;
   return C_SPIN_REVERSE ? -s : s;
 }
 
@@ -43,6 +47,7 @@ void cWatchStart(unsigned long now, bool keepCounts) {
   cWatchCfg.tolDeg = C_WATCH_TOL_DEG + a1.backlashSteps / spd + ENCODER_BACKLASH / cWatchCfg.countsPerDeg;
   cWatchCfg.lagS = C_WATCH_LAG_S;
   cWatchCfg.holdMs = C_WATCH_HOLD_MS;
+  cWatchCncZero = cncZeroActive;
   if (keepCounts) {
     cWatch.cfg = cWatchCfg;  // given as its own cfg, cnc_encwatch_reset keeps the counts (events, largest difference)
     cnc_encwatch_reset(&cWatch, &cWatch.cfg, spindleCountAll, cWatchSteps(), now);
@@ -61,7 +66,7 @@ void cWatchService() {
     cWatchOn = false;  // starts again from here when it is active again
     return;
   }
-  if (!cWatchOn || cWatchResetAsk) {
+  if (!cWatchOn || cWatchResetAsk || cWatchCncZero != cncZeroActive) {  // (the two zeros changed places: from here again)
     bool reset = cWatchResetAsk;
     cWatchStart(now, !reset);
     cWatchOn = true;

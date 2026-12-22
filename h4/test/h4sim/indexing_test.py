@@ -269,6 +269,20 @@ def chuck_follow_checks(k):
     check(cw.get("on") == 1 and cw.get("ev") == 0 and abs(cw.get("d", 99)) <= cw.get("tol", 0) and cw.get("w", 99) < cw.get("tol", 0),
           "chuck follows C (belt): C 360 / -90 / 45 / -315 deg, no event, difference %s (largest %s, allowed %s)"
           % (cw.get("d"), cw.get("w"), cw.get("tol")))
+    # a new C zero is not a turn (firmware 1.76; on the owner's H4 the app's ZERO gave "did not follow C by 7190.2 deg"),
+    # and C is still followed after it
+    mdi_wait("G0 C100")
+    mdi_wait("G10 L20 P0 C0")
+    time.sleep(0.5)
+    s = T.status()
+    cw = s.get("cw", {})
+    check(cw.get("ev") == 0 and abs(s.get("c", 99)) < 0.02, "C zeroed at 100 deg: C shows %s, %s events (last %s deg)" % (s.get("c"), cw.get("ev"), cw.get("last")))
+    mdi_wait("G0 C-60")
+    mdi_wait("G10 L2 P1 C25")
+    mdi_wait("G0 C0")
+    time.sleep(0.5)
+    cw = T.status().get("cw", {})
+    check(cw.get("ev") == 0 and abs(cw.get("d", 99)) <= cw.get("tol", 0), "C still followed after new zeros: %s events, difference %s" % (cw.get("ev"), cw.get("d")))
     # the chuck stands while C moves: an event, in the lasting log
     T.ctl("/spindle", cfollow=0)
     T.ctl("/spindle", rpm=0)
