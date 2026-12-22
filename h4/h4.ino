@@ -3073,7 +3073,17 @@ bool cncProcessLine(const String& line, bool isSerial) {
 }
 
 void taskGcode(void *param) {
+  bool wasOn = false;
   while (emergencyStop == ESTOP_NONE) {
+    // 1.75: nothing half read of a program that was stopped goes into the next one. Cleared when it ends, not when the
+    // next one starts: loop() turns the H4 on at any moment, and the first characters may be read before the start is seen
+    bool onNow = isOn;
+    if (wasOn && !onNow) {
+      gcodeCommand = "";
+      gcodeInBrace = false;
+      gcodeInSemicolon = false;
+    }
+    wasOn = onNow;
     if (cncStartRequest && !cncBusy()) {
       // A program starts (ON pressed or '~' received): positions and modes from the H4.
       cncStartRequest = false;
@@ -3081,9 +3091,6 @@ void taskGcode(void *param) {
       cncDiagReset(); // the diagnostics of the web page describe this program
       cncLineNo = 0;     // a stored program's lines are numbered from 1, as Test (the check before the start) counts them
       gcodeNewlines = 0;
-      gcodeCommand = "";  // 1.75: nothing half read of a program that was stopped
-      gcodeInBrace = false;
-      gcodeInSemicolon = false;
       cncStoppedAtLine = 0;
       uint32_t from = cncRunFrom;
       cncRunFrom = 0;
