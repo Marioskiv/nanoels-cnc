@@ -725,7 +725,7 @@ async function simOpen(n){if(st.running&&st.program)n=st.program;  // while a pr
 function simShow(n,t){simClose();selected=n;simName=n;simText=t;simTool=0;
  $('simov').style.top=Math.round(document.querySelector('header').getBoundingClientRect().bottom)+'px';$('simov').hidden=false;
  simF=document.createElement('iframe');simF.src='sim/sim.html';$('simov').appendChild(simF)}
-function simStatus(){if(simF&&!simText)simSend({st:{x:st.inch?st.x*25.4:st.x,z:st.inch?st.z*25.4:st.z,c:st.c||0,running:st.running?1:0,program:st.program,lineNo:st.lineNo||0}})}
+function simStatus(){if(simF&&!simText)simSend({st:{x:st.inch?st.x*25.4:st.x,z:st.inch?st.z*25.4:st.z,c:st.c||0,running:st.running?1:0,program:st.program,lineNo:st.lineNo}})}
 addEventListener('message',e=>{if(!simF||e.source!==simF.contentWindow||!e.data||!e.data.h4sim)return;const d=e.data;
  if(d.log)alog('SIM',d.log);
  if(d.up){simSend({lang:look.lang,name:simName,text:simText});simText=null}

@@ -144,7 +144,7 @@
     if (live && track && (running || wasRunning)) {
       var p = { r: s.x, z: s.z, c: s.c };
       var prof = profile; if (prof) { p.r = (prof.invertX ? -p.r : p.r) / (prof.xDiameter ? 2 : 1); p.c = prof.invertC ? -p.c : p.c; }
-      var u = track.update(p, running ? s.lineNo || 0 : 0, dt, attach);
+      var u = track.update(p, s.lineNo, dt, running, attach);
       if (u) {
         liveT = segTimeCum[u.index] + u.frac * (segTimeCum[u.index + 1] - segTimeCum[u.index]);
         markAt = u.dev !== null && u.dev > DEV_OK ? p : null;
