@@ -582,7 +582,7 @@ during a program, STOP; every position is checked on the motors.
 `scenario_test.py` uses it as the app does (about a minute): MDI moves end with the motors exactly where the
 firmware says the tool is (steps per mm, direction and backlash from `h4.ino`); a program uploaded and started as the
 app does runs to its end; Pause stops on the path and Resume ends exactly; a lost connection pauses after 3 s; STOP
-leaves the firmware's position equal to the motors'. GitHub Actions run it on every change.
+leaves the firmware's position equal to the motors'. GitHub Actions run it on every change. (when set: since 1.77 the default is to run on)
 
 ## Tests (on a PC)
 

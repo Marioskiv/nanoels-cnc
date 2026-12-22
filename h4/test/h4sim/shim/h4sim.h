@@ -715,6 +715,7 @@ class WiFiClient : public Stream {
   using Print::write;
   void stop();
   void setNoDelay(bool) {}
+  int fd() const { return s_ ? s_->fd : -1; }
   IPAddress remoteIP() { return IPAddress(); }
  private:
   std::shared_ptr<SimSock> s_;

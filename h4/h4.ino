@@ -113,10 +113,12 @@ const long GCODE_WAIT_EPSILON_STEPS = 10;
 // GCODE mode: M3 / M4 that start (or reverse) the spindle pause the program until the operator, who switches the spindle /
 // router on by hand, resumes it (the H4 does not switch it). Not used when "Pause the program when the spindle stops" is on.
 bool CNC_SPINDLE_START_PAUSE = true;
-// GCODE mode: a program the app / web page was watching pauses (as Pause does) when its connection has been lost for this
-// many seconds: WiFi lost, tablet switched off, app closed or in the background. Resume on the page once it is back, or
-// ON on the H4. 0: never. A program started with no app watching, and a Grbl sender's lines, are not affected.
-long CNC_LINK_LOSS_PAUSE_S = 3;
+// GCODE mode: 0 = a stored program runs on by itself when the app's connection is lost (it is in the H4's memory; the
+// app only shows it). More: a program the app / web page was watching pauses (as Pause does) after this many seconds
+// without it: WiFi lost, tablet switched off, app closed or in the background; Resume on the page once it is back, or ON
+// on the H4. A Grbl sender's lines are not affected. Until 1.76 it was 3. While the app is away only the H4's own keys
+// (OFF) and the emergency stop can stop the machine.
+long CNC_LINK_LOSS_PAUSE_S = 0;
 // Start from line N (firmware 1.31): the feed of the last move, down from above the work to the start of line N.
 float CNC_RESUME_PLUNGE_FEED = 100;
 bool SPINDLE_PAUSES_GCODE = true; // pause GCode execution when spindle stops. Set to false for polar milling, where the chuck is turned by the C motor

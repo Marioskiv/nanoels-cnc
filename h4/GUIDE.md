@@ -600,7 +600,7 @@ next step. A speed above what the pulse length allows is refused in the settings
 | Home All stops at once / "on its switch" | switch type (normally open / closed) or wiring; check *Inputs* |
 | "the switch was not pressed any more after the search" | something other than the switch stopped the search (electrical noise on its input, a loose wire): Home All again; if it repeats, screened cable, ground, a normally closed switch (firmware 1.34) |
 | "Home All first" | *Programs start only after Home All* is on: home, or `$X` to unlock |
-| "Paused: the app's connection was lost" | the app / page did not answer for 3 s (WiFi, tablet off, app in the background); the program waits where it stopped: Resume on the page, or ON on the H4 (setting in GCODE mode, 0 = never) |
+| "Paused: the app's connection was lost" | the app / page did not answer for the time set in GCODE mode, *Pause the program when the app's connection is lost* (WiFi, tablet off, app in the background); the program waits where it stopped: Resume on the page, or ON on the H4. 0 (the default since firmware 1.77): the program runs on by itself, and only the keys of the H4 and the emergency stop can stop it meanwhile |
 | "X / Z / C is still moving: start again when it has stopped" | a jog with the keys or a handwheel was still moving or braking when START was pressed (since firmware 1.25 a program never starts under it); wait a moment, press START again |
 | A line is refused | the message names the line and the reason; change the CAM post or the program |
 | Page does not open | the address on the H4 display; the phone on the same WiFi; restart the H4 |

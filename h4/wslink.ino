@@ -14,18 +14,25 @@
 // Copyright (c) 2026 Marioskiv
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ws_proto.h"
+#include <errno.h>
+#include <lwip/sockets.h>
 
 #define WS_CLIENTS 3           // the page, the app's gamepad, one more (a second tablet)
 #define WS_PUSH_MS 100         // the state, 10 times a second
 #define WS_SILENT_MS 3000      // nothing from the app for this long: closed
 #define WS_HANDSHAKE_MS 2000   // the opening request must arrive within this
 #define WS_REQUEST_MAX 1500
+#define WS_STUCK_MS 10000      // the network has not taken a message for this long: closed
+#define WS_PENDING_MAX 8192    // kept for a connection at most
 
 struct WsLink {
   WiFiClient c;
   bool used = false, open = false, sub = false;
   String req;
   unsigned long since = 0, lastRx = 0, lastPush = 0;
+  uint8_t* rest = nullptr;   // what the network has not taken yet of the messages sent (malloc)
+  size_t restLen = 0, restAt = 0;
+  unsigned long restMs = 0;  // the last time some of it went
 };
 WsLink wsLinks[WS_CLIENTS];
 WsDecoder wsDecoders[WS_CLIENTS];
@@ -33,20 +40,71 @@ WiFiServer wsServer(WS_PORT);
 bool wsStarted = false;
 static uint8_t wsOut[4096];
 
+// Gives the network what it takes now, without waiting (firmware 1.77). WiFiClient::write() waits, up to seconds, while a
+// lost packet is sent again to ONE device; the page, the gamepad and every request of the others stood still meanwhile
+// (measured on the owner's H4: 2.4 s without a push while ping answered in 5 ms) and the H4 believed the app was gone.
+// Returns how much went, or -1 when the connection is broken.
+static int wsGive(WsLink& l, const uint8_t* b, size_t n) {
+  int r = send(l.c.fd(), b, n, MSG_DONTWAIT | MSG_NOSIGNAL);
+  if (r >= 0) return r;
+  return errno == EAGAIN || errno == EWOULDBLOCK || errno == ENOBUFS || errno == ENOMEM ? 0 : -1;
+}
+
 void wsClose(int i) {
   WsLink& l = wsLinks[i];
-  if (l.open) {
+  if (l.open && l.rest == nullptr) {
     size_t n = ws_frame(wsOut, sizeof(wsOut), WS_OP_CLOSE, (const uint8_t*)"\x03\xe8", 2);  // 1000: normal
-    if (n) l.c.write(wsOut, n);
+    if (n) wsGive(l, wsOut, n);
   }
+  free(l.rest);
+  l.rest = nullptr;
+  l.restLen = l.restAt = 0;
   l.c.stop();
   l.used = l.open = l.sub = false;
   l.req = "";
 }
 
 bool wsSend(int i, uint8_t op, const char* data, size_t len) {
+  WsLink& l = wsLinks[i];
   size_t n = ws_frame(wsOut, sizeof(wsOut), op, (const uint8_t*)data, len);
-  if (n == 0 || wsLinks[i].c.write(wsOut, n) != n) {  // the network does not take it: closed, the app reconnects
+  int went = n == 0 ? -1 : l.rest != nullptr ? 0 : wsGive(l, wsOut, n);
+  if (went >= 0 && (size_t)went < n) {  // the rest waits behind what already waits, and goes with wsFlush()
+    size_t old = l.restLen - l.restAt, more = n - went;
+    uint8_t* b = old + more > WS_PENDING_MAX ? nullptr : (uint8_t*)malloc(old + more);
+    if (b == nullptr) {
+      went = -1;
+    } else {
+      if (old) memcpy(b, l.rest + l.restAt, old);
+      else l.restMs = millis();
+      memcpy(b + old, wsOut + went, more);
+      free(l.rest);
+      l.rest = b;
+      l.restLen = old + more;
+      l.restAt = 0;
+    }
+  }
+  if (went < 0) {  // broken, or far too much waits: closed, the app reconnects
+    wsClose(i);
+    return false;
+  }
+  return true;
+}
+
+// The waiting rest of a connection. False when it was closed.
+bool wsFlush(int i) {
+  WsLink& l = wsLinks[i];
+  if (l.rest == nullptr) return true;
+  int went = wsGive(l, l.rest + l.restAt, l.restLen - l.restAt);
+  if (went > 0) {
+    l.restAt += went;
+    l.restMs = millis();
+    if (l.restAt == l.restLen) {
+      free(l.rest);
+      l.rest = nullptr;
+      l.restLen = l.restAt = 0;
+    }
+  }
+  if (went < 0 || (l.rest != nullptr && millis() - l.restMs > WS_STUCK_MS)) {
     wsClose(i);
     return false;
   }
@@ -156,6 +214,7 @@ void wsLoop() {
       wsHandshake(i);
       continue;
     }
+    if (!wsFlush(i)) continue;
     // what came in, up to 2 KB per pass so that the other connections and the HTTP server are not kept waiting
     for (int n = 0; n < 2048 && l.used && l.c.available() > 0; n++) {
       int r = wsDecoders[i].push((uint8_t)l.c.read());
@@ -175,7 +234,8 @@ void wsLoop() {
       wsClose(i);
       continue;
     }
-    if (l.sub && millis() - l.lastPush >= WS_PUSH_MS) {
+    // (a connection that has not taken the last state yet gets the newest one when it has: old ones do not pile up)
+    if (l.sub && l.rest == nullptr && millis() - l.lastPush >= WS_PUSH_MS) {
       l.lastPush = millis();
       if (state.length() == 0) state = statusJson();
       wsSend(i, WS_OP_TEXT, state.c_str(), state.length());
