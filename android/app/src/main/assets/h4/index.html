@@ -719,11 +719,11 @@ function simClose(){if(!simF)return;simF.remove();simF=null;simText=null;$('simo
 // The H4 reads no file for the page while it runs (its flash would stall the steps): the text of the program that is
 // started is kept here, so the 3D view can be opened in the middle of the run (app 2.07)
 let progText=null;
-async function progKeep(n){try{const f=files.find(f=>f.name==n);if(f&&f.size>150e3){progText=null;return}
+async function progKeep(n){try{const f=files.find(f=>f.name==n);if(f&&f.size>400e3){progText=null;return}
   const r=await withT(fetch('/file?name='+encodeURIComponent(n)),5000);progText=r.ok?{name:n,text:await withT(r.text(),5000)}:null}catch(e){progText=null}}
 async function simOpen(n){if(st.running&&st.program)n=st.program;  // while a program runs: that one
  if(!n){msg(cnT('Select a file first (G-code, Files).','Διάλεξε πρώτα ένα αρχείο (G-code, Αρχεία).'));return}
- let t='';try{let f=files.find(f=>f.name==n);if(st.running){if(progText&&progText.name==n&&progText.text.length<=150e3)simShow(n,progText.text);
+ let t='';try{let f=files.find(f=>f.name==n);if(st.running){if(progText&&progText.name==n&&progText.text.length<=400e3)simShow(n,progText.text);
    else msg(cnT('Open the 3D view of this program before START: the H4 gives no file while it runs.','Για αυτό το πρόγραμμα άνοιξε το 3D πριν από την ΕΚΚΙΝΗΣΗ: το H4 δεν δίνει αρχείο όσο τρέχει.'));return}
   const size=f&&f.size||0;
   // the drawing is prepared in the same thread as STOP: nothing big while the machine moves
