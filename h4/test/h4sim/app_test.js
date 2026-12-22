@@ -133,7 +133,7 @@ async function waitIdle(timeoutMs = 60000) {
     await page.evaluate(() => {
       const set = (k, v) => { const el = document.getElementById('c_' + k); if (el.type == 'checkbox') el.checked = !!v; else el.value = v; };
       set('hxUse', 1); set('hxOff', -20); set('hxHome', 0); set('hzUse', 1); set('hzOff', 10); set('hzHome', 0);
-      set('hReq', 1); set('gcPause', 0);
+      set('hReq', 1); set('gcPause', 0); set('cncLink', 3);  // (0 since firmware 1.77; step 6 tests the pause)
     });
     const bootBefore = (await status()).boot;
     await page.evaluate(() => saveCfg());
