@@ -558,6 +558,16 @@ async function waitIdle(timeoutMs = 60000) {
       let v = null;
       for (let i = 0; i < 120; i++) { v = await sim3(); if (v && v.parsed && v.full) break; await sleep(500); }
       ok(v && v.parsed && v.n > 200 && v.stats.rapidCutCells === 0 && v.stats.minZ === -1, 'the air test is stored and shown in 3D: ' + JSON.stringify(v));
+      // app 2.10: seen as the operator stands: chuck left, X+ towards (down left), Z+ right, and C+ lifts the near side
+      const seen45 = await page.evaluate(() => {
+        const w = simF.contentWindow, V = w.THREE.Vector3, g = w.workpieceGroup, a = g.rotation.z;
+        const on = (o, x, y, z) => { w.scene.updateMatrixWorld(true); w.camera.updateMatrixWorld(true); const v = o.localToWorld(new V(x, y, z)).project(w.camera); return [v.x, v.y]; };
+        const r = { x: on(w.viewRoot, 20, 0, 0), z: on(w.viewRoot, 0, 0, 20), chuck: on(w.viewRoot, 0, 0, -20) };
+        const near = () => on(g, 20 * Math.cos(-a), 20 * Math.sin(-a), 0);
+        const c0 = near(); g.rotation.z = a - 0.2; r.c = near()[1] - c0[1]; g.rotation.z = a;
+        return r;
+      });
+      ok(seen45.x[0] < 0 && seen45.x[1] < 0 && seen45.z[0] > 0 && seen45.chuck[0] < 0 && seen45.c > 0, 'the 3D view is the operator\'s: ' + JSON.stringify(seen45));
       const stop = await page.evaluate(() => {
         const b = document.querySelector('.hstop'), r = b.getBoundingClientRect();
         return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b;

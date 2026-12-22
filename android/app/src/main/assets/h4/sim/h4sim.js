@@ -44,6 +44,19 @@
   refreshMaterialMesh = timed(refreshMaterialMesh);
   refreshWrapMesh = timed(refreshWrapMesh);
 
+  // ---- the view: as the operator stands at the lathe ----
+  // Chuck on the left, Z+ to the right, X+ (the cutter's side) towards the operator, seen 45 degrees between the two,
+  // from a little above: the face and both moves are visible. The program's Y points down there, so everything is drawn
+  // half a turn round the chuck's axis (a turn, not a mirror: C still turns the way the program says).
+  function operatorView(dist, z) {
+    camera.up.set(0, 1, 0);
+    camera.position.set(-dist * 0.62, dist * 0.48, z + dist * 0.62);
+    controls.target.set(0, 0, z);
+    camera.near = dist * 0.001; camera.far = dist * 45; camera.updateProjectionMatrix();
+  }
+  faceCamera = operatorView;
+  wrapCamera = function () { operatorView(wrapView.dist, wrapView.zMid); controls.update(); };
+
   // ---- the program ----
   function busy(s) { $('busy').textContent = s || ''; $('busy').classList.toggle('hid', !s); }
   function result(cls, big, small) {
@@ -83,6 +96,7 @@
     toolpath = pts;
     matSim = null;
     buildScene(toolpath);
+    myView();
     mark = new THREE.Mesh(new THREE.SphereGeometry(Math.max(rCut * 0.03, 0.8), 16, 12), new THREE.MeshBasicMaterial({ color: 0xff2030 }));
     mark.visible = false; workpieceGroup.add(mark); markAt = null;
     // the whole program's result (rapids through material) is worked out in the background
@@ -199,6 +213,7 @@
     isPlaying = true;                 // simulator.js: draw the surface again only now and then
     var before = matLastRefresh;
     updateScene();
+    viewRoot.rotation.z = Math.PI;    // operatorView
     if (matLastRefresh !== before) matLastRefresh += Math.min(refreshMs * 4, 1500);
     isPlaying = was;
     if (mark) {
@@ -218,6 +233,7 @@
     $('ln').textContent = t('line ', 'γραμμή ') + tLine.textContent + '  ' + tMode.textContent + (followed ? '  · H4' : '');
     if (document.activeElement !== $('tl') || followed) $('tl').value = String(currentIdx);
   }
+  function myView() { if (simWrap) wrapCamera(); else { faceCamera(Math.max(window._gcodeStockR * 4.7, 60), sceneFaceZ); controls.update(); } }
   function size() {
     var c = renderer.domElement, w = $('view').clientWidth, h = $('view').clientHeight || 1;
     if (!w) return;
@@ -234,6 +250,7 @@
     $('bView').textContent = viewMode === 'rotary' ? t('Part turns', 'Γυρίζει') : t('Part fixed', 'Σταθερό');
     $('bPaths').textContent = t('Paths', 'Διαδρομές'); $('bPaths').classList.toggle('on', showPaths);
     $('bClose').textContent = '✕';
+    $('side').textContent = t('Seen from your place: chuck left, X+ towards you, Z+ right', 'Όπως το βλέπεις εσύ: τσοκ αριστερά, X+ προς εσένα, Z+ δεξιά');
     var busyLive = live && wasRunning;
     $('bPlay').disabled = $('tl').disabled = !parsed || busyLive;
     dirty = true;
@@ -250,7 +267,7 @@
   $('bLive').onclick = function () { live = !live; markAt = null; if (!live) { endText = null; simTime = segTimeCum ? segTimeCum[currentIdx] : 0; check(); } else if (wasRunning && !track) wasRunning = false; buttons(); };
   $('bView').onclick = function () {
     viewMode = viewMode === 'rotary' ? 'static' : 'rotary';
-    if (parsed && viewMode === 'rotary') { if (simWrap) wrapCamera(); else { faceCamera(sceneMaxR * 3.9, sceneFaceZ); controls.update(); } }
+    if (parsed) myView();
     buttons();
   };
   $('bPaths').onclick = function () { setShowPaths(!showPaths); buttons(); };
