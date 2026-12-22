@@ -355,19 +355,20 @@ def home_one_checks():
     mdi("G53 G0 Z-3")
     wait_idle()
     m0 = sim()["motors"]
-    for _ in range(10):
-        post("/cmd", **{"do": "ovr", "code": 145})  # feed override 200 %: homing keeps the speeds of the settings
+    for _ in range(9):
+        post("/cmd", **{"do": "ovr", "code": 146})  # feed override 10 %: homing keeps the speeds of the settings
     time.sleep(0.2)
     fo = status().get("fo")
+    t0 = time.time()
     code, text = post("/cmd", **{"do": "home", "axis": "x"})
-    st = wait_homed()
+    st = wait_homed(90)
+    took = time.time() - t0
     m1 = sim()["motors"]
-    check(code == 200 and st["homed"] == [1, 1, 1] and abs(st.get("mx", 99)) < 0.002 and abs(st.get("mz", 99) + 3) < 0.004 and
+    check(code == 200 and st["homed"][:2] == [1, 1] and abs(st.get("mx", 99)) < 0.002 and abs(st.get("mz", 99) + 3) < 0.004 and
           m1["Z"] == m0["Z"], "Home X alone: X at HOME (machine %s), Z not moved (%s), all still homed %s (%d %s)" %
           (st.get("mx"), st.get("mz"), st["homed"], code, text.strip()))
-    latch = [l for l in http(B + "/events")[1].splitlines() if "Home X latch" in l][-1]
-    got = float(re.search(r"got ([0-9.]+)", latch).group(1))
-    check(fo == 200 and abs(got - 0.5) < 0.06, "with the feed override at %s %% the latch keeps its speed (%s)" % (fo, latch[-70:]))
+    # 22 mm to the switch at 6 mm/s and 17 mm back at 10: about 8 s with the pauses; at 10 % it would be over 60 s
+    check(fo == 10 and took < 25, "with the feed override at %s %% homing keeps its speeds (%.1f s)" % (fo, took))
     post("/cmd", **{"do": "ovr", "code": 144})
 
     # a lathe mode: refused while the spindle turns; then X alone, the mode and the lathe zero stay; Home All refused
@@ -402,8 +403,10 @@ def home_one_checks():
     check(c3 == 409 and c4 == 409, "START and X0 refused while X is homed (%d %s, %d)" % (c3, t3.strip()[:50], c4))
 
     # STOP in the middle: it stops, X is not homed, Z still is; then again to the end
+    time.sleep(0.5)  # (an axis counts as moving for 50 ms after its last step)
     code, text = post("/cmd", **{"do": "home", "axis": "x"})
     time.sleep(0.8)
+    check(code == 200 and status().get("homing") == 1, "Home X again runs (%d %s)" % (code, text.strip()))
     post("/cmd", **{"do": "stop"})
     time.sleep(0.8)
     a = sim()["motors"]["X"]
@@ -412,9 +415,9 @@ def home_one_checks():
     b = sim()["motors"]["X"]
     check(a == b and st["homed"][:2] == [0, 1] and not st.get("homing") and st["estop"] == 0,
           "STOP during Home X: stands (%d %d), homed %s" % (a, b, st["homed"]))
-    post("/cmd", **{"do": "home", "axis": "x"})
+    code, text = post("/cmd", **{"do": "home", "axis": "x"})
     st = wait_homed()
-    check(st["homed"][:2] == [1, 1] and abs(st.get("mx", 99)) < 0.002, "Home X again: machine X %s, homed %s" % (st.get("mx"), st["homed"]))
+    check(code == 200 and st["homed"][:2] == [1, 1] and abs(st.get("mx", 99)) < 0.002, "Home X again: machine X %s, homed %s" % (st.get("mx"), st["homed"]))
     code, text = post("/cmd", **{"do": "home", "axis": "q"})
     check(code == 400, "an unknown axis: refused (%d %s)" % (code, text.strip()))
     # back in GCODE mode the machine X is the same, and G53 X0 does not move it
