@@ -234,7 +234,8 @@ How far the tool goes on after Pause: the motion the step generator had already 
 ### Lost connection to the app (firmware 1.26)
 
 A program the app or web page was watching (it asks for the status about every 0.35 s) **pauses** when that connection
-has been lost for 3 s (setting *Pause the program when the app's connection is lost for*, 0 = never): WiFi lost, tablet
+has been lost for the time set in *Pause the program when the app's connection is lost for* (0 = never, the default
+since 1.77: the program is in the H4 and runs on by itself): WiFi lost, tablet
 switched off, app closed or put in the background. It decelerates on the path, as Pause does, and keeps its place: once
 the app is back, **Resume** on the page goes on from there; **ON on the H4** does the same without the app. Not during an
 M0 / M1 / M6 wait (nothing moves then; if the app is still away afterwards, the program pauses then). A program started
@@ -581,8 +582,8 @@ switches, MDI, a program uploaded with the page's form and started with Start, P
 during a program, STOP; every position is checked on the motors.
 `scenario_test.py` uses it as the app does (about a minute): MDI moves end with the motors exactly where the
 firmware says the tool is (steps per mm, direction and backlash from `h4.ino`); a program uploaded and started as the
-app does runs to its end; Pause stops on the path and Resume ends exactly; a lost connection pauses after 3 s; STOP
-leaves the firmware's position equal to the motors'. GitHub Actions run it on every change. (when set: since 1.77 the default is to run on)
+app does runs to its end; Pause stops on the path and Resume ends exactly; a lost connection pauses when set; STOP
+leaves the firmware's position equal to the motors'. GitHub Actions run it on every change.
 
 ## Tests (on a PC)
 
