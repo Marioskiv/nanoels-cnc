@@ -64,7 +64,7 @@ async function waitIdle(timeoutMs = 60000) {
   let proc = await startSim();
   // (Chromium's local network checks block a WebSocket from a page the test serves itself; the app's WebView loads
   // its page for the H4's address and talks to it directly)
-  const browser = await chromium.launch({ args: ['--disable-features=LocalNetworkAccessChecks'] });
+  const browser = await chromium.launch({ args: ['--disable-features=LocalNetworkAccessChecks', '--enable-unsafe-swiftshader'] });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const errs = [];
@@ -73,6 +73,11 @@ async function waitIdle(timeoutMs = 60000) {
     // the page is the app's own, served for the H4's address as the app does; everything else goes to the H4
     await page.route(u => new URL(u).pathname == '/' || new URL(u).pathname == '/index.html',
       r => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: fs.readFileSync(PAGE) }));
+    // (the 3D simulator's files too, as MainActivity.appPage)
+    await page.route(u => /^\/sim\/[A-Za-z0-9_-]+(\.[a-z]+)+$/.test(new URL(u).pathname), r => {
+      const f = path.join(path.dirname(PAGE), new URL(r.request().url()).pathname);
+      return r.fulfill({ status: 200, contentType: f.endsWith('.html') ? 'text/html' : f.endsWith('.js') ? 'application/javascript' : 'text/plain', body: fs.readFileSync(f) });
+    });
     await page.goto(B + '/');
     await sleep(2500);
     ok(/Idle/i.test(await page.textContent('#cState')), 'the page connects to the H4 on the PC: "' + (await page.textContent('#cState')).trim() + '"');
@@ -477,6 +482,39 @@ async function waitIdle(timeoutMs = 60000) {
       const c = await page.evaluate(() => { const d = 0.35, at = n => gpDz(d + n * (1 - d), d); return [at(0.1), at(0.5), at(1), gpDz(0.2, d), -at(1) == gpDz(-1, d)]; });
       ok(Math.abs(c[0] - 0.0307) < 1e-3 && Math.abs(c[1] - 0.2375) < 1e-3 && c[2] == 1 && c[3] == 0 && c[4],
         'gamepad fine control: 10 % of the travel = ' + (c[0] * 100).toFixed(1) + ' % speed, 50 % = ' + (c[1] * 100).toFixed(1) + ' %, full = 100 %, dead zone 0');
+    }
+    // 12c. app 2.06: the 3D simulator: the air test program stored from the page, run by the real firmware with the C
+    //      axis, followed: the positions the H4 reports lie on the program's path to its end
+    {
+      const boot0 = (await status()).boot;
+      await page.evaluate(() => tab('settings'));
+      await page.waitForFunction(() => cfg && document.getElementById('c_aAct'), null, { timeout: 10000 });
+      await page.evaluate(() => { document.getElementById('c_aAct').checked = true; document.getElementById('c_hReq').checked = false; return saveCfg(); });
+      for (let i = 0; i < 60; i++) { await sleep(500); try { if ((await status()).boot > boot0) break; } catch (e) {} }
+      await sleep(3000);
+      await page.evaluate(() => tab('control'));
+      await page.waitForFunction(() => st.gcodeMode === 1 && st.cActive === 1, null, { timeout: 15000 }).catch(() => {});
+      await page.evaluate(() => airTest());
+      const sim3 = () => page.evaluate(() => simF && simF.contentWindow.h4simState ? simF.contentWindow.h4simState() : null);
+      let v = null;
+      for (let i = 0; i < 120; i++) { v = await sim3(); if (v && v.parsed && v.full) break; await sleep(500); }
+      ok(v && v.parsed && v.n > 200 && v.stats.rapidCutCells === 0 && v.stats.minZ === -1, 'the air test is stored and shown in 3D: ' + JSON.stringify(v));
+      const stop = await page.evaluate(() => {
+        const b = document.querySelector('.hstop'), r = b.getBoundingClientRect();
+        return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b;
+      });
+      ok(stop, 'STOP stays in reach over the 3D view');
+      await page.evaluate(() => simF.contentWindow.document.getElementById('bStart').click());
+      let seen = null;
+      for (let i = 0; i < 40; i++) { await sleep(500); const w = await sim3(); if (w && w.running && w.result && w.result.samples > 20) { seen = w; break; } }
+      ok(!!seen, 'it follows the H4 while the program runs: ' + JSON.stringify(seen));
+      s = await waitIdle(240000);
+      await sleep(1500);
+      v = await sim3();
+      ok(v && v.result && v.result.reached && v.result.samples > 100 && v.result.max < 0.05,
+        'the whole run lies on the path: ' + JSON.stringify(v && v.result) + ' "' + (v && v.box) + '" ' + JSON.stringify(s.text));
+      await page.evaluate(() => { simClose(); });
+      ok(await page.evaluate(() => $('simov').hidden && !simF), 'closed');
     }
     // 13. a gamepad refusal is explained on the screen (app 1.63)
     const gx = await page.evaluate(() => [gpExplain('Home All first'), gpExplain('hold the safety button (L1) to move'), gpExplain('Axes are off: Axes ON in the app (beside STOP) or key A on the H4')]);
