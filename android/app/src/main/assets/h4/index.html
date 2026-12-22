@@ -594,6 +594,7 @@ async function startSel(){if(!selected){msg('Select a file first (G-code, Files)
  const c=st.chk;
  if(st.benchN==b0||!c||c.name!=name){msg(T('The check of the program did not answer: try again.'));return}
  if(!c.ok){msg(st.bench);return}
+ await progKeep(name);
  if(confirm(name+'\n\n'+chkText(c)+'\n'+(look.lang=='el'?'Έναρξη στο μηχάνημα;':'Start it on the machine?')))cmd('start','&name='+encodeURIComponent(name))}
 // the link to the H4: lost / back (with how long) and slow answers go to the app log
 // The lasting link (firmware 1.48, wslink.ino): one WebSocket to the H4's port (st.ws) that stays open; the H4 sends
@@ -612,12 +613,17 @@ function wsConnect(){if(ws||!st||!st.ws||isDemo()||Date.now()<wsRetry)return;
 function wsSend(t){if(!wsOpen)return false;try{ws.send(t);return true}catch(e){return false}}
 function isDemo(){return /[?&]demo=1/.test(location.search)}
 let polls=0,linkLost=0,slowLog=0;async function poll(){const t0=Date.now();
- if(wsOpen&&Date.now()-wsLast>1500){try{ws.close()}catch(e){}ws.onclose&&ws.onclose()}
+ // (3 s: a lost packet on a weak WiFi is sent again after 1-3 s; closing then only made it longer)
+ if(wsOpen&&Date.now()-wsLast>3000){try{ws.close()}catch(e){}ws.onclose&&ws.onclose()}
  if(wsOpen){setTimeout(poll,250);return}
+ // app 2.07: the lasting link is tried by itself, also while /status gets no answer (the H4 answers HTTP one request at
+ // a time: a busy one kept the page at "no connection" although the link's own port answered)
+ wsConnect();
  try{const r=await withT(fetch('/status'),5000);st=await withT(r.json(),5000);polls++;wsConnect();
   const ms=Date.now()-t0;if(linkLost){alog('H4','link back after '+((Date.now()-linkLost)/1000).toFixed(1)+' s','η σύνδεση ξαναβρέθηκε μετά από '+((Date.now()-linkLost)/1000).toFixed(1)+' s');linkLost=0}
   else if(ms>1500&&Date.now()-slowLog>10000){slowLog=Date.now();alog('H4','slow answer '+ms+' ms','αργή απάντηση '+ms+' ms')}show()}
- catch(e){if(!linkLost){linkLost=t0;alog('H4','LINK LOST: '+e.message,'ΧΑΘΗΚΕ Η ΣΥΝΔΕΣΗ: '+e.message)}$('cState').textContent='NO CONNECTION'}
+ catch(e){if(wsOpen){setTimeout(poll,250);return}  // (the link came back meanwhile)
+  if(!linkLost){linkLost=t0;alog('H4','LINK LOST: '+e.message,'ΧΑΘΗΚΕ Η ΣΥΝΔΕΣΗ: '+e.message)}$('cState').textContent='NO CONNECTION'}
  setTimeout(poll,curTab=='lathe'?150:350)}
 function ovr(c){cmd('ovr','&code='+c)}
 let benchSeen=-1;function bench(n){cmd('bench','&name='+encodeURIComponent(n))}
@@ -714,11 +720,17 @@ async function draw(n){selected=n;listFiles();try{const r=await fetch('/file?nam
 let simF=null,simName='',simText=null,simTool=0;
 function simSend(o){if(simF&&simF.contentWindow)simF.contentWindow.postMessage(Object.assign({h4app:1},o),'*')}
 function simClose(){if(!simF)return;simF.remove();simF=null;simText=null;$('simov').hidden=true}
+// The H4 reads no file for the page while it runs (its flash would stall the steps): the text of the program that is
+// started is kept here, so the 3D view can be opened in the middle of the run (app 2.07)
+let progText=null;
+async function progKeep(n){try{const f=files.find(f=>f.name==n);if(f&&f.size>400e3){progText=null;return}
+  const r=await withT(fetch('/file?name='+encodeURIComponent(n)),5000);progText=r.ok?{name:n,text:await withT(r.text(),5000)}:null}catch(e){progText=null}}
 async function simOpen(n){if(st.running&&st.program)n=st.program;  // while a program runs: that one
  if(!n){msg(cnT('Select a file first (G-code, Files).','Διάλεξε πρώτα ένα αρχείο (G-code, Αρχεία).'));return}
- let t='';try{const size=(files.find(f=>f.name==n)||{}).size||0;
+ let t='';try{let f=files.find(f=>f.name==n);if(st.running){if(progText&&progText.name==n&&progText.text.length<=400e3)simShow(n,progText.text);
+   else msg(cnT('Open the 3D view of this program before START: the H4 gives no file while it runs.','Για αυτό το πρόγραμμα άνοιξε το 3D πριν από την ΕΚΚΙΝΗΣΗ: το H4 δεν δίνει αρχείο όσο τρέχει.'));return}
+  const size=f&&f.size||0;
   // the drawing is prepared in the same thread as STOP: nothing big while the machine moves
-  if(st.running&&(size>150e3||!size)){msg(cnT('Open the 3D view of a big program before START, not while it runs.','Μεγάλο πρόγραμμα: άνοιξε το 3D πριν από την ΕΚΚΙΝΗΣΗ, όχι όσο τρέχει.'));return}
   if(size>3e6){msg(cnT('Too big for the 3D view (over 3 MB).','Πολύ μεγάλο για το 3D (πάνω από 3 MB).'));return}
   const r=await fetch('/file?name='+encodeURIComponent(n));t=await r.text();if(!r.ok){msg(t);return}}catch(e){msg(e.message);return}
  simShow(n,t)}
@@ -1627,7 +1639,10 @@ function tab(t,noHist){jogPlace(t);if(!TN.includes(t))t='control';if(window.ddCl
 function sub(t,p,quiet){const bar=document.querySelector(`.subtabs[data-s="${t}"]`);if(!bar)return;const sec=bar.parentElement;
  const all=[...bar.children].map(b=>b.dataset.p);if(!all.includes(p))p=all[0];subs[t]=p;try{localStorage.setItem('h4subs',JSON.stringify(subs))}catch(e){}
  [...bar.children].forEach(b=>b.classList.toggle('on',b.dataset.p==p));sec.querySelectorAll('.pane').forEach(x=>x.hidden=x.dataset.p!=p);
- if(!quiet&&curTab!=t)tab(t);pagers();if(p=='path')requestAnimationFrame(drawPath)}
+ if(!quiet&&curTab!=t)tab(t);pagers();if(p=='path')requestAnimationFrame(drawPath);
+ // app 2.07: the list as it is now (a program stored from a computer was not there until the app was opened again);
+ // while the machine runs the H4 gives none and the one here stays
+ if(t=='program'&&p=='files'&&curTab=='program'&&!st.running&&st.state!==undefined)listFiles()}
 document.querySelectorAll('.subtabs button').forEach(b=>b.onclick=()=>sub(b.parentElement.dataset.s,b.dataset.p));
 // Settings: a list; a page opens on its own (Back closes it), or next to the list on a wide screen.
 // The list follows the chosen language (the pages themselves are bilingual or English).

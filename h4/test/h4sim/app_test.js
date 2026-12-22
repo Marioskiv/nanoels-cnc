@@ -124,6 +124,19 @@ async function waitIdle(timeoutMs = 60000) {
       ok(!p1.open && p1.polls - p0 >= 4 && statusAsked >= 4 && /Idle/i.test(await page.textContent('#cState')),
         'without the lasting link the page goes on with /status (' + statusAsked + ' in 2 s), still connected');
       await page.evaluate(() => { wsRetry = 0; });
+      // app 2.07: the link comes back by itself also when /status gets no answer
+      await page.waitForFunction(() => wsOpen, null, { timeout: 15000 }).catch(() => {});
+      const isStatus = u => new URL(u).pathname == '/status';
+      await page.route(isStatus, () => {});  // never answered
+      await page.evaluate(() => { wsTries = 0; ws.close(); });
+      await sleep(300);
+      const gone = await page.evaluate(() => wsOpen);
+      await page.waitForFunction(() => wsOpen, null, { timeout: 12000 }).catch(() => {});
+      ok(!gone && await page.evaluate(() => wsOpen), 'the lasting link opens again while /status gets no answer');
+      await sleep(6000);  // the unanswered request gives up: that is not a lost link
+      ok(await page.evaluate(() => wsOpen && !linkLost), 'and stays, the old request giving up does not count as a lost link');
+      await page.unroute(isStatus);
+      await sleep(500);
     }
 
     // 1. machine settings on the page: home switches X and Z, as the author's machine (switch X at -20 from the
@@ -274,6 +287,16 @@ async function waitIdle(timeoutMs = 60000) {
       'before the start the page shows the time and where the axes go (X 1 … 10, Z -8 … 0): ' + JSON.stringify(q.replace(/\n/g, ' | ')));
     await sleep(800);
     ok(await page.evaluate(() => resumeRec === null), 'the program ended normally: the tablet keeps no line (no false "cut" later)');
+
+    // 4b. app 2.07: a program stored from a computer is in the list when Files is opened
+    {
+      const fd = new FormData(); fd.append('file', new Blob(['G21\nM2\n']), 'frompc.ngc');
+      await fetch(B + '/upload', { method: 'POST', body: fd });
+      await page.evaluate(() => { tab('control'); });
+      await page.evaluate(() => { tab('program'); sub('program', 'files'); });
+      await sleep(1500);
+      ok(await page.evaluate(() => /frompc\.ngc/.test($('files').textContent)), 'Files opened: a program stored from a computer is listed');
+    }
 
     // 5. Pause / Resume buttons
     await page.setInputFiles('#file', { name: 'slow.ngc', mimeType: 'text/plain', buffer: Buffer.from('G21 G90\nG1 X9 F120\nM2\n') });
@@ -514,6 +537,11 @@ async function waitIdle(timeoutMs = 60000) {
       let seen = null;
       for (let i = 0; i < 120; i++) { await sleep(500); const w = await sim3(); if (w && w.running && w.result && w.result.samples > 20) { seen = w; break; } }
       ok(!!seen, 'it follows the H4 while the program runs: ' + JSON.stringify(seen));
+      // app 2.07: closed and opened again in the middle of the run, by a page whose list does not have the file yet
+      await page.evaluate(() => { simClose(); files = []; return simOpen('air-test.ngc'); });
+      seen = null;
+      for (let i = 0; i < 60; i++) { await sleep(500); const w = await sim3(); if (w && w.running && w.result && w.result.samples > 20) { seen = w; break; } }
+      ok(seen && seen.idx > 5 && seen.result.max < 0.05, 'opened while it runs: it follows from there: ' + JSON.stringify(seen));
       s = await waitIdle(240000);
       await sleep(1500);
       v = await sim3();
