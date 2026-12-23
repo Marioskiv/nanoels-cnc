@@ -68,6 +68,10 @@ const { chromium } = require('playwright');
  await p.evaluate(()=>{FP.axes=[0.2,0,0,0.42]});await press(4,true);await p.waitForTimeout(300);r=await reqs();
  ok(/z=[1-9]/.test(r),'centred: the right stick at 42 % is 47 % from its rest (-5 %), beyond the dead zone 45 %: moves '+r.slice(0,60));
  await press(4,false);await p.evaluate(()=>{FP.axes=[0.9,0,0,0]});r=await p.evaluate(()=>{gpCentre();return [gp.ol,$('msg').textContent]});ok(r[0]==0.2&&/Let the sticks go/.test(r[1]),'Centre refused with a stick pushed '+r);
+ // app 2.11: both ends of a stick that does not rest in the middle give the same (full) speed; so does one that ends at 95 %
+ r=await p.evaluate(()=>{const o=[];for(const rest of [0,.1,-.1,.2])for(const end of [-1,1]){const v=gpCen(end,rest);o.push(gpDz(v,.35,null,gpReach(v,rest)))}
+  o.push(gpDz(.95,.35,null,gpReach(.95,0)));return o});
+ ok(r.length==9&&r.every((v,i)=>i==8?v==1:v==(i%2?1:-1)),'both ends of an off-centre stick: full speed '+r);
  await p.evaluate(()=>{FP.axes=[0,0,0,0];gp.ol=0;gp.or=0;gpSave()});await p.waitForTimeout(300);await reqs();
  // dead zones (app 1.49): a worn stick that rests at 40 % moves Z with the default 35 %; with 45 % it does not.
  // The indicator shows where the stick is, the dead zone, and green when it would move.

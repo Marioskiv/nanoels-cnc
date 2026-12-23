@@ -239,6 +239,13 @@ class GamepadJog {
         return Math.max(-1f, Math.min(1f, v - rest));
     }
 
+    // app 2.11 (Marios: "jogging left and right the speeds differ"): how far a centred stick can go on the side it is
+    // pushed to. One that rests at 10 % has only 90 % left on that side, and the curve made that a third slower. The
+    // last 5 % count as the end: not every stick gets to 100 % on both sides.
+    private static float reach(float v, float rest) {
+        return Math.min(1f, 1 - Math.signum(v) * rest) * 0.95f;
+    }
+
     // a dead zone in % from the page -> 0 .. 0.9
     private static float dead(JSONObject o, String k, float def) {
         double v = o.optDouble(k, Double.NaN);
@@ -369,6 +376,11 @@ class GamepadJog {
 
     // input i (0 left stick, 1 right stick, 2 / 3 triggers) beyond its dead zone d, with hysteresis, then the curve
     private float dz(float v, float d, int i) {
+        return dz(v, d, i, 1f);
+    }
+
+    // top: the travel that gives the full speed
+    private float dz(float v, float d, int i, float top) {
         float a = Math.abs(v);
         if (active[i] ? a < d - HYST : a <= d) {
             active[i] = false;
@@ -376,7 +388,7 @@ class GamepadJog {
         }
         active[i] = true;
         d = Math.max(0, d - HYST);
-        float n = Math.min(1f, (a - d) / (1 - d));
+        float n = Math.min(1f, (a - d) / Math.max(0.05f, top - d));
         return Math.signum(v) * ((1 - fine) * n + fine * n * n * n);
     }
 
@@ -420,7 +432,8 @@ class GamepadJog {
             hatDown = hatUp = hatLeft = hatRight = false;
         }
         double sp = held("fast") ? fast : speed;
-        double sl = dz(centred(lx, restL), deadL, 0), sr = dz(centred(ry, restR), deadR, 1);
+        float cl = centred(lx, restL), cr = centred(ry, restR);
+        double sl = dz(cl, deadL, 0, reach(cl, restL)), sr = dz(cr, deadR, 1, reach(cr, restR));
         double vz = (revZ ? -1 : 1) * ("z".equals(stickL) ? sl : "z".equals(stickR) ? sr : 0) * sp;
         double vx = (revX ? -1 : 1) * ("x".equals(stickL) ? sl : "x".equals(stickR) ? sr : 0) * sp;
         float left = l2, right = r2;

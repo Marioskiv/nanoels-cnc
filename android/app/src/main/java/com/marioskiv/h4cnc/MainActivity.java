@@ -80,6 +80,7 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         setContentView(web);
         applyFullscreen();
+        watchKeyboard();
         WebSettings s = web.getSettings();
         AppLog.add("START", "WebView: " + s.getUserAgentString().replaceFirst("^.*?(Chrome/[0-9.]+).*$", "$1"));
         s.setJavaScriptEnabled(true);
@@ -352,6 +353,28 @@ public class MainActivity extends Activity {
         d.setSystemUiVisibility(fullscreen() ? View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY : 0);
+    }
+
+    // app 2.11: the on-screen keyboard. In full screen Android does not make the window smaller for it and it hid the field
+    // being written: the page is told what part of its height is covered (0: closed, or the window did get smaller) and
+    // moves the field up itself (h4Keyboard), so that the header with STOP stays.
+    private int keyboardPx = 0;
+
+    @SuppressWarnings("deprecation")
+    private void watchKeyboard() {
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        web.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            if (web == null || web.getHeight() == 0) return;
+            android.graphics.Rect seen = new android.graphics.Rect();
+            web.getWindowVisibleDisplayFrame(seen);
+            int[] at = new int[2];
+            web.getLocationOnScreen(at);
+            int covered = at[1] + web.getHeight() - seen.bottom;
+            if (covered < web.getHeight() / 6) covered = 0;  // the tablet's own keys, not a keyboard
+            if (covered == keyboardPx) return;
+            keyboardPx = covered;
+            web.evaluateJavascript("window.h4Keyboard&&h4Keyboard(" + (float) covered / web.getHeight() + ")", null);
+        });
     }
 
     @Override
