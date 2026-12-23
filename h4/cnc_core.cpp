@@ -542,6 +542,18 @@ static void jog_prep(uint64_t ahead) {
       float v = jog.speed[i];
       float t = hold ? 0.0f : jog.target[i];
       float spu = settings.stepsPerUnit[i];
+      // Backlash still to take up in the wanted direction (firmware 1.78, Marios: "it should take up the backlash by
+      // itself, so that I know when the move starts"): as a program's take-up, the motor goes through it as fast as its
+      // acceleration allows, whatever the wanted speed, and is back at the wanted speed where the tool begins to move:
+      // vn^2 <= t^2 + 2 a (what is left), in whole segments as for the soft limit below. Not while it still brakes from
+      // the other direction. Until 1.77 it went through at the wanted speed: 1 mm at a slow 0.2 mm/s took 5 s.
+      int32_t gap = t > 0 ? jog.ax.slack[i] : (t < 0 ? jog.ax.backlash[i] - jog.ax.slack[i] : 0);
+      if (gap > 0 && v * t >= 0) {
+        float r = (float)gap / spu - fabsf(v) * dt_min * 0.5f + t * t / (2.0f * a);
+        float fast = r > 0.0f ? a * (-dt_min + sqrtf(dt_min * dt_min + 2.0f * r / a)) : 0.0f;
+        if (fast > settings.maxRate[i]) fast = settings.maxRate[i];
+        if (fast > fabsf(t)) t = t > 0 ? fast : -fast;
+      }
       // Room to the soft limit in the direction of the wanted speed (backlash still to take up is extra room). The speed
       // at the end of this segment may be at most what can still stop there in whole segments: after moving
       // (v + vn) / 2 * dt the room left must hold vn^2 / 2a + vn * dt / 2, so vn <= a (-dt + sqrt(dt^2 + 2 (room - v dt / 2) / a)).
