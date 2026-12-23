@@ -993,21 +993,25 @@ function cfgField(it){const id='c_'+it.k,u=unitText(it);let inp;
 // maximum speed in degrees / s (as the gamepad's C speed, app 2.00).
 function aSpdHtml(){const f=(id,en,el)=>`<div class="fr"><label for="${id}">${cnT(en,el)}</label><input type="number" step="any" min="0" id="${id}"></div>`;
  return f('c_aSpeedRpm','= chuck turns per minute (after the gearbox)','= στροφές τσοκ ανά λεπτό (μετά το μειωτήρα)')
+  +f('c_aSpr','Driver steps per motor turn (its DIP switches)','Βήματα driver ανά στροφή μοτέρ (τα DIP του)')   // app 2.11: asked here, the drive is on another page
   +f('c_aSpeedMot','= motor turns per minute','= στροφές μοτέρ ανά λεπτό')+`<div class="small" id="c_aSpeedNote"></div>`}
 const aR=(v,d)=>{const m=Math.pow(10,d);return Math.round(v*m)/m};
 function aSpr(){const v=drvNum('a','spr');return v>0?v:((drvMem.a||{}).spr>0?+drvMem.a.spr:null)}
 function aSpdShow(skip){const el=$('c_aSpeed');if(!el||!$('c_aSpeedRpm'))return;const ds=parseFloat(el.value),k=spu('a'),spr=aSpr();
+ if($('c_aSpr')&&document.activeElement!=$('c_aSpr'))$('c_aSpr').value=spr||'';
  if(!(ds>0)||!(k>0)){if(skip!='rpm')$('c_aSpeedRpm').value='';if(skip!='mot')$('c_aSpeedMot').value='';return}
  if(skip!='rpm')$('c_aSpeedRpm').value=aR(ds/6,2);
  if(skip!='mot')$('c_aSpeedMot').value=spr?aR(ds*k/spr*60,1):'';
  $('c_aSpeedMot').disabled=!spr;
- $('c_aSpeedNote').textContent=spr?cnT(`${aR(ds*k,0)} steps/s to the motor, ${spr} steps per motor turn (Drive of the axis).`,`${aR(ds*k,0)} βήματα/s στο μοτέρ, ${spr} βήματα ανά στροφή μοτέρ (Μετάδοση).`)
-  :cnT('For the motor\'s speed write the driver steps per motor turn in Drive of the axis above.','Για τις στροφές του μοτέρ γράψε πάνω, στη Μετάδοση, τα βήματα του driver ανά στροφή μοτέρ.')}
+ $('c_aSpeedNote').textContent=spr?cnT(`${aR(ds*k,0)} steps/s to the motor, ${spr} steps per motor turn.`,`${aR(ds*k,0)} βήματα/s στο μοτέρ, ${spr} βήματα ανά στροφή μοτέρ.`)
+  :cnT('For the motor\'s speed write the driver steps per motor turn above. It only calculates: no setting of the H4 changes.','Για τις στροφές του μοτέρ γράψε πιο πάνω τα βήματα του driver ανά στροφή μοτέρ. Μόνο υπολογίζει: καμία ρύθμιση του H4 δεν αλλάζει.')}
 // a speed typed in turns: the maximum speed in degrees / s, as if typed there (its change event: marked, asked if risky)
 function aSpdFrom(which){const k=spu('a'),spr=aSpr(),v=parseFloat($(which=='rpm'?'c_aSpeedRpm':'c_aSpeedMot').value);
  if(!(v>0)||!(k>0))return;const ds=which=='rpm'?v*6:(spr?v/60*spr/k:NaN);if(!(ds>0))return;
  const el=$('c_aSpeed');el.value=+ds.toPrecision(7);el.dispatchEvent(new Event('change'));aSpdShow(which)}
 function aSpdInit(){if(!$('c_aSpeedRpm'))return;
+ if($('c_aSpr'))$('c_aSpr').addEventListener('input',e=>{const v=parseFloat(e.target.value);(drvMem.a=drvMem.a||{}).spr=v>0?v:null;if($('d_a_spr'))$('d_a_spr').value=v>0?v:'';
+  try{localStorage.setItem('h4drv',JSON.stringify(drvMem))}catch(x){}aSpdShow()});
  $('c_aSpeedRpm').addEventListener('change',()=>{aSpdFrom('rpm');aSpdShow()});$('c_aSpeedMot').addEventListener('change',()=>{aSpdFrom('mot');aSpdShow()});
  $('cfg').addEventListener('input',e=>{if(e.target.id!='c_aSpeedRpm'&&e.target.id!='c_aSpeedMot')aSpdShow()});aSpdShow()}
 // app 1.98: what each machine setting does, when to change it and what goes wrong (Marios 2026-12-19: "anyone must
@@ -1447,7 +1451,10 @@ function gpCentre(){const [a,b]=gpRaw;if(!gpRawOk){msg(T('No gamepad: connect it
  gp.ol=Math.round(a*1000)/1000;gp.or=Math.round(b*1000)/1000;gpSave();gpCenShow();msg(T('Sticks centred.'))}
 function gpCenShow(){const e=$('gpCen');if(e)e.textContent=Math.round((+gp.ol||0)*100)+' % / '+Math.round((+gp.or||0)*100)+' %'}
 gpCenShow();
-function gpDz(v,d,i){const a=Math.abs(v);if(i!=null){if(gpAct[i]?a<d-GPHYS:a<=d){gpAct[i]=false;return 0}gpAct[i]=true;d=Math.max(0,d-GPHYS)}else if(a<=d)return 0;const n=Math.min(1,(a-d)/(1-d)),k=Math.min(.95,Math.max(0,(gp.fc!=null?gp.fc:GPD.fc)/100));return Math.sign(v)*((1-k)*n+k*n*n*n)}
+// app 2.11 (Marios: "jogging left and right the speeds differ"): a stick that rests at 10 % has only 90 % left on that
+// side, and the curve made that a third slower: full speed is at the end of what is left (its last 5 % count as the end)
+const gpReach=(v,o)=>Math.min(1,1-Math.sign(v)*(+o||0))*.95;
+function gpDz(v,d,i,top=1){const a=Math.abs(v);if(i!=null){if(gpAct[i]?a<d-GPHYS:a<=d){gpAct[i]=false;return 0}gpAct[i]=true;d=Math.max(0,d-GPHYS)}else if(a<=d)return 0;const n=Math.min(1,(a-d)/Math.max(.05,top-d)),k=Math.min(.95,Math.max(0,(gp.fc!=null?gp.fc:GPD.fc)/100));return Math.sign(v)*((1-k)*n+k*n*n*n)}
 function gpRumble(){try{gpPad&&gpPad.vibrationActuator&&gpPad.vibrationActuator.playEffect('dual-rumble',{duration:200,strongMagnitude:.5,weakMagnitude:.5})}catch(e){}}
 function gpLinkAnswer(m){if(!m.ok){const t=m.e||'refused';if(t!=gpErr){gpErr=t;msg(T('Jog: ')+t);gpRumble()}}else gpErr=''}
 async function gpSend(x,z,c){gpLast=performance.now();
@@ -1477,7 +1484,7 @@ function gpLoop(){let pads=[];
  const en=on('enable'),sp=on('fast')?gp.f:gp.n;
  const DL=gp.dl/100,DR=gp.dr/100,DT=gp.dt/100;gpRaw=[g.axes[0]||0,g.axes[3]||0];gpRawOk=true;
  const lx=gpCen(gpRaw[0],gp.ol),ry=gpCen(gpRaw[1],gp.or);gpShowAxes([lx,ry,val(GPB.find(x=>x[0]=='l2')[2]),val(GPB.find(x=>x[0]=='r2')[2])]);
- const sl=gpDz(lx,DL,0),sr=gpDz(ry,DR,1);
+ const sl=gpDz(lx,DL,0,gpReach(lx,gp.ol)),sr=gpDz(ry,DR,1,gpReach(ry,gp.or));
  const vz0=(gp.iz?-1:1)*(gp.sl=='z'?sl:gp.sr=='z'?sr:0)*sp;
  const vx0=(gp.ix?-1:1)*(gp.sl=='x'?sl:gp.sr=='x'?sr:0)*sp;
  const vc0=(gp.ic?-1:1)*(gpDz(amt('cp'),DT,2)-gpDz(amt('cm'),DT,3))*sp*gp.c;
@@ -1664,7 +1671,23 @@ function pager(box){if(!box.offsetParent)return;const items=[...box.children];it
   c.innerHTML=`<button ${p?'':'disabled'}>&lsaquo;</button><span>${p+1} / ${pages.length}</span><button ${p<pages.length-1?'':'disabled'}>&rsaquo;</button>`;
   const[b1,,b2]=c.children;b1.onclick=()=>{box.dataset.p=p-1;pager(box)};b2.onclick=()=>{box.dataset.p=p+1==pages.length-1&&box.id=='log'?'last':p+1;pager(box)}}}
 function pagers(){requestAnimationFrame(()=>document.querySelectorAll('.pg').forEach(pager))}
-addEventListener('resize',()=>{pagers();if(curTab=='program')drawPath()});
+// app 2.11 (Marios: "when I write in a setting low on the page the keyboard hides the place I write in"). In full screen
+// the keyboard lies over the page: the app says what part of the height it takes (h4Keyboard, 0 = closed) and the box
+// with the field moves up; the header with STOP stays. Where the window gets smaller instead (no full screen, a phone's
+// browser) the pages stay as they are while it is open, and the field is scrolled into sight.
+let kbPart=0,kbBox=null,kbH=innerHeight,kbW=innerWidth;
+function kbField(){const a=document.activeElement;return a&&/^(INPUT|TEXTAREA)$/.test(a.tagName)&&!/^(checkbox|radio|range|button|file)$/.test(a.type)?a:null}
+function kbMove(){const f=kbPart>0?kbField():null;if(kbBox){kbBox.style.transform='';kbBox=null}if(!f)return;
+ f.scrollIntoView({block:'nearest'});   // first into its own list's visible part
+ const top=document.querySelector('header').getBoundingClientRect().bottom+8,end=innerHeight*(1-kbPart)-14;let r=f.getBoundingClientRect();if(r.bottom<=end)return;
+ const box=f.closest('.sbox')||f.closest('main>*');if(!box)return;const up=Math.min(r.bottom-end+Math.min(60,Math.max(0,end-top-r.height)/2),r.top-top);
+ if(up>0){kbBox=box;box.style.transform='translateY('+-Math.round(up)+'px)'}}
+window.h4Keyboard=p=>{kbPart=Math.max(0,Math.min(.8,+p||0));kbMove()};
+addEventListener('focusin',()=>{if(kbPart>0)requestAnimationFrame(kbMove)});
+addEventListener('focusout',()=>{if(kbBox)setTimeout(kbMove,50)});
+addEventListener('resize',()=>{const small=innerWidth==kbW&&innerHeight<kbH-120&&kbField();if(!small){kbH=innerHeight;kbW=innerWidth}
+ if(small){small.scrollIntoView({block:'center'});return}
+ kbMove();pagers();if(curTab=='program')drawPath()});
 // Tabs and sub-tabs: one screen each (the phone's Back key goes to the screen before); the last ones are remembered.
 const TABS=[['lathe','Lathe','<path d="M3 8h4v8H3zM7 10h11v4H7z"/><path d="M18 9l3 3-3 3"/>'],
  ['index','Indexing','<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v4M19.4 7.8l-3.5 2M19.4 16.2l-3.5-2M12 20.5v-4M4.6 16.2l3.5-2M4.6 7.8l3.5 2"/>'],

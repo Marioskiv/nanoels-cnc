@@ -533,6 +533,29 @@ async function waitIdle(timeoutMs = 60000) {
       ok(c[4] == '720|120|1238.4', 'C 1238.4 motor rpm typed: maximum 720°/s, 120 chuck rpm: ' + c[4]);
       ok(c[5] == '90|15|154.8', 'C maximum 90°/s typed: 15 chuck rpm, 154.8 motor rpm: ' + c[5]);
     }
+    {
+      // app 2.11: the motor's speed can be had on the same page; and the keyboard does not hide the field being written
+      const c = await page.evaluate(async () => {
+        localStorage.removeItem('h4drv'); drvMem = {}; if ($('d_a_spr')) $('d_a_spr').value = '';
+        await loadCfg(); tab('params'); parShow('pa');
+        await new Promise((r) => setTimeout(r, 400));
+        const s = $('c_aSpr'), was = $('c_aSpeedMot').value; if (!s) return null;
+        s.value = 3200; s.dispatchEvent(new Event('input', {bubbles: true}));
+        const mot = +$('c_aSpeedMot').value, ds = +$('c_aSpeed').value, keep = JSON.parse(localStorage.getItem('h4drv')).a.spr;
+        const f = [...document.querySelectorAll('main input[type=number]')].filter(e => e.offsetParent && !e.disabled).pop();
+        f.focus({preventScroll: true});
+        const y0 = f.getBoundingClientRect().bottom / innerHeight;
+        h4Keyboard(0.5);
+        const r = f.getBoundingClientRect(), b = document.querySelector('.hstop'), q = b.getBoundingClientRect();
+        const out = { was, mot, ds, k: spu('a'), keep, y0, y1: r.bottom / innerHeight, top: r.top, head: document.querySelector('header').getBoundingClientRect().bottom,
+          stop: document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2) === b };
+        h4Keyboard(0); out.back = !kbBox && !f.closest('main>*').style.transform; f.blur();
+        await loadCfg();
+        return out;
+      });
+      ok(c && c.was === '' && c.keep === 3200 && c.k > 0 && Math.abs(c.mot - c.ds * c.k / 3200 * 60) < 0.06, 'driver steps typed beside C\'s speed: the motor rpm: ' + JSON.stringify(c));
+      ok(c && c.y0 > 0.5 && c.y1 <= 0.5 && c.top >= c.head && c.stop && c.back, 'keyboard open: the field above it, STOP in reach; closed: back');
+    }
     // 12b. app 1.72: the stick's speed curve beyond the dead zone: a small push slow, full travel the same top speed
     {
       const c = await page.evaluate(() => { const d = 0.35, at = n => gpDz(d + n * (1 - d), d); return [at(0.1), at(0.5), at(1), gpDz(0.2, d), -at(1) == gpDz(-1, d)]; });
