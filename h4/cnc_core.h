@@ -143,7 +143,8 @@ bool cnc_hold_active();
 
 // ---- jog: every axis on its own, as LinuxCNC's jog (each axis its own planner, simple_tp): its speed goes to the
 // wanted one with its own acceleration, whatever the other axes do; it brakes in time for its soft limits and takes up
-// its backlash when it reverses (firmware 1.47; before, the app's jog was one straight move through the planner, as
+// its backlash when it reverses, quickly whatever the wanted speed; the tool then starts at the wanted one (1.78)
+// (firmware 1.47; before, the app's jog was one straight move through the planner, as
 // Grbl's $J=, and the axes slowed or sped up together when one of them changed). Steps come from the same step
 // interrupt as a program's. Start only when nothing is queued (cnc_st_busy() false); cnc_hold_start() brakes every axis
 // to a stop (cnc_hold_complete() then true) and cnc_st_reset() / cnc_plan_reset() end it.

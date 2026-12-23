@@ -544,6 +544,57 @@ int main() {
     memcpy(motor, tool, sizeof(motor));
   }
 
+  // 8f. (firmware 1.78) the take-up is quick whatever the speed asked, and the tool then starts at that speed: Z with
+  //     1 mm of backlash and 50 mm/s2 (Marios's H4), reversed at 1 and at 0.2 mm/s (until 1.77: after 1 s and 5 s)
+  {
+    cnc_settings_t keep = settings;
+    settings.acceleration[CNC_Z] = 50 * 3600;
+    cnc_core_settings(&settings);
+    backlash[CNC_Z] = 400;
+    for (float slow : {60.0f, 12.0f}) {
+      for (int dir : {-1, 1, -1, 1}) {
+        std::vector<Req> q;
+        addReqs(q, 0, 1500, 100, 0, 0, -dir * 600.0f, 0);  // the backlash the other way
+        q.push_back({1600, {0, 0, 0}});
+        runJog(q, 2600);
+        q.clear();
+        addReqs(q, 0, 2000, 100, 0, 0, dir * slow, 0);
+        q.push_back({2100, {0, 0, 0}});
+        Result r = runJog(q, 3000);
+        double first = -1, vMax = 0;
+        for (auto& sp : r.speeds) {
+          if (first < 0 && sp[2] * dir > 0) first = sp[0];
+          vMax = max(vMax, fabs(sp[2]));
+        }
+        int32_t end = tool[CNC_Z] - motor[CNC_Z];
+        snprintf(what, sizeof(what), "1 mm of backlash, reversed to %+.1f mm/s: the tool moves after %.0f ms (at most 450), never faster than %.2f mm/s",
+                 dir * slow / 60, first, vMax);
+        // (a sample is 20 ms: one step more or less is 0.125 mm/s)
+        check(first > 0 && first <= 450 && vMax <= slow / 60 + 0.26 && end == (dir > 0 ? 0 : 400) && r.exact && r.underruns == 0, what);
+      }
+    }
+    // let go in the middle of the take-up: the motor stops inside the gap, the tool has not moved
+    {
+      std::vector<Req> q;
+      addReqs(q, 0, 1500, 100, 0, 0, -600, 0);
+      q.push_back({1600, {0, 0, 0}});
+      runJog(q, 2600);
+      int32_t z0 = tool[CNC_Z];
+      q.clear();
+      q.push_back({0, {0, 60, 0}});
+      q.push_back({30, {0, 0, 0}});
+      Result r = runJog(q, 1500);
+      int32_t left = tool[CNC_Z] - motor[CNC_Z];
+      snprintf(what, sizeof(what), "let go in the take-up: the tool stood (%d steps), %d of 400 steps left to take up", tool[CNC_Z] - z0, left);
+      check(tool[CNC_Z] == z0 && left > 0 && left < 400 && r.exact && !isOn, what);
+    }
+    backlash[CNC_Z] = 0;
+    memcpy(motor, tool, sizeof(motor));
+    settings = keep;
+    cnc_core_settings(&settings);
+    syncFromAxes();
+  }
+
   // 9. one axis, let go, then two axes with one of them reversed (its backlash is taken up first): the jog must run
   //    and stop as any other (found 2026-11-20 on the simulated H4: it moved 0.2 mm and stayed in "Stopping")
   {
