@@ -547,13 +547,13 @@ async function waitIdle(timeoutMs = 60000) {
         const y0 = f.getBoundingClientRect().bottom / innerHeight;
         h4Keyboard(0.5);
         const r = f.getBoundingClientRect(), b = document.querySelector('.hstop'), q = b.getBoundingClientRect();
-        const out = { was, mot, ds, keep, y0, y1: r.bottom / innerHeight, top: r.top, head: document.querySelector('header').getBoundingClientRect().bottom,
+        const out = { was, mot, ds, k: spu('a'), keep, y0, y1: r.bottom / innerHeight, top: r.top, head: document.querySelector('header').getBoundingClientRect().bottom,
           stop: document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2) === b };
         h4Keyboard(0); out.back = !kbBox && !f.closest('main>*').style.transform; f.blur();
         await loadCfg();
         return out;
       });
-      ok(c && c.was === '' && c.keep === 3200 && Math.abs(c.mot - c.ds * 33024 / 360 / 3200 * 60) < 0.06, 'driver steps typed beside C\'s speed: the motor rpm: ' + JSON.stringify(c));
+      ok(c && c.was === '' && c.keep === 3200 && c.k > 0 && Math.abs(c.mot - c.ds * c.k / 3200 * 60) < 0.06, 'driver steps typed beside C\'s speed: the motor rpm: ' + JSON.stringify(c));
       ok(c && c.y0 > 0.5 && c.y1 <= 0.5 && c.top >= c.head && c.stop && c.back, 'keyboard open: the field above it, STOP in reach; closed: back');
     }
     // 12b. app 1.72: the stick's speed curve beyond the dead zone: a small push slow, full travel the same top speed
